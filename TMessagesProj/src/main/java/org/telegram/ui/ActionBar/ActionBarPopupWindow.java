@@ -58,6 +58,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.WeakHashMap;
 
 public class ActionBarPopupWindow extends PopupWindow {
 
@@ -893,12 +894,38 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
     }
 
+    private static final WeakHashMap<ActionBarPopupWindow, Boolean> showingPopups = new WeakHashMap<>();
+
+    public static boolean hasShowingPopup() {
+        for (ActionBarPopupWindow popup : showingPopups.keySet()) {
+            if (popup != null && popup.isShowing()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void dismissAllShowingPopups() {
+        ArrayList<ActionBarPopupWindow> toDismiss = new ArrayList<>(showingPopups.keySet());
+        for (int i = 0; i < toDismiss.size(); i++) {
+            ActionBarPopupWindow popup = toDismiss.get(i);
+            if (popup != null && popup.isShowing()) {
+                try {
+                    popup.dismiss(false);
+                } catch (Throwable ignore) {}
+            }
+        }
+        showingPopups.clear();
+    }
+
     @Override
     public void showAsDropDown(View anchor, int xoff, int yoff) {
         try {
+            showingPopups.put(this, Boolean.TRUE);
             super.showAsDropDown(anchor, xoff, yoff);
             registerListener(anchor);
         } catch (Exception e) {
+            showingPopups.remove(this);
             FileLog.e(e);
         }
     }
@@ -1071,6 +1098,7 @@ public class ActionBarPopupWindow extends PopupWindow {
 
     @Override
     public void showAtLocation(View parent, int gravity, int x, int y) {
+        showingPopups.put(this, Boolean.TRUE);
         super.showAtLocation(parent, gravity, x, y);
         unregisterListener();
     }

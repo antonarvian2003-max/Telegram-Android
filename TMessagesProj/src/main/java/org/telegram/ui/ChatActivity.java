@@ -48384,9 +48384,7 @@ public class ChatActivity extends BaseFragment implements
         if (currentEncryptedChat != null) {
             for (int i = options.size() - 1; i >= 0; i--) {
                 int opt = options.get(i);
-                if (opt == OPTION_COPY || opt == OPTION_COPY_LINK || opt == OPTION_COPY_PHONE_NUMBER || opt == OPTION_CALL
-                        || opt == OPTION_SAVE_TO_GALLERY || opt == OPTION_SAVE_TO_GALLERY2
-                        || opt == OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC || opt == OPTION_SHARE || opt == OPTION_FORWARD) {
+                if (opt != OPTION_REPLY && opt != OPTION_DELETE) {
                     options.remove(i);
                     if (i < items.size()) {
                         items.remove(i);

@@ -1525,9 +1525,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (getWindow() != null) {
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        }
         onCreateInternal();
     }
 

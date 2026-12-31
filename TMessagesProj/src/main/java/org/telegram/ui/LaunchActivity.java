@@ -469,8 +469,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         getWindow().setBackgroundDrawable(new ActivityWindowEmptyBackgroundDrawable());
         getWindow().setFormat(PixelFormat.OPAQUE);
 
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        flagSecureReason = new FlagSecureReason(getWindow(), () -> true);
+        flagSecureReason = new FlagSecureReason(getWindow(), () -> SharedConfig.passcodeHash.length() > 0 && !SharedConfig.allowScreenCapture);
         flagSecureReason.attach();
 
         super.onCreate(savedInstanceState);
@@ -7094,8 +7093,22 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (getVisibleDialog() != null) {
             return true;
         }
+        if (org.telegram.ui.ActionBar.ActionBarPopupWindow.hasShowingPopup()) {
+            return true;
+        }
         BaseFragment lastFragment = getLastFragment();
-        return lastFragment != null && lastFragment.getVisibleDialog() != null;
+        if (lastFragment != null) {
+            if (lastFragment.getVisibleDialog() != null) {
+                return true;
+            }
+            if (lastFragment instanceof ChatActivity) {
+                ChatActivity chatActivity = (ChatActivity) lastFragment;
+                if (chatActivity.scrimPopupWindow != null && chatActivity.scrimPopupWindow.isShowing()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private boolean isSecretChatActive() {
@@ -7127,6 +7140,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (!SharedConfig.hideSecretChats || !isSecretChatActive()) {
             return;
         }
+        try {
+            org.telegram.ui.ActionBar.ActionBarPopupWindow.dismissAllShowingPopups();
+        } catch (Throwable ignore) {}
         try {
             if (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible()) {
                 SecretMediaViewer.getInstance().closePhoto(false, false);

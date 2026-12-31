@@ -40,7 +40,7 @@ public class RecentsPrivacyBlurController {
 
     private static final float BLUR_RADIUS_DP = 28f;
     private static final float MAX_BLUR_RADIUS_PX = 80f;
-    private static final int SCRIM_ALPHA_API31 = 195;
+    private static final int SCRIM_ALPHA_API31 = 0;
     private static final int SCRIM_ALPHA_FALLBACK = 240;
     private static final long DEACTIVATE_FADE_MS = 100L;
 

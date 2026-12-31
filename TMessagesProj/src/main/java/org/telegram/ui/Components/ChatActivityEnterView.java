@@ -1121,12 +1121,16 @@ public class ChatActivityEnterView extends FrameLayout implements
     private AnimatedArrowDrawable stickersArrow;
     private boolean removeEmojiViewAfterAnimation;
 
+    private boolean isSecretChat() {
+        return parentFragment != null && parentFragment.getCurrentEncryptedChat() != null || DialogObject.isEncryptedDialog(dialog_id);
+    }
+
     private boolean recordAudioVideoRunnableStarted;
     private boolean calledRecordRunnable;
     private Runnable recordAudioVideoRunnable = new Runnable() {
         @Override
         public void run() {
-            if (delegate == null || parentActivity == null) {
+            if (delegate == null || parentActivity == null || isSecretChat()) {
                 return;
             }
             delegate.onPreAudioVideoRecord();
@@ -11398,6 +11402,15 @@ public class ChatActivityEnterView extends FrameLayout implements
             org.telegram.ui.Dictation.Dictation.refreshModels();
         }
 
+        if (isSecretChat()) {
+            sendRoundEnabled = false;
+            sendVoiceEnabled = false;
+            dictAvForbidden = true;
+            dictVoiceForbidden = true;
+            dictVideoAllowed = false;
+            dictHoldMode = false;
+            audioVideoButtonContainerForbidden = true;
+        }
         audioVideoButtonContainer.setAlpha(audioVideoButtonContainerForbidden ? 0.5f : 1.0f);
         audioVideoButtonContainer.invalidate();
         audioVideoSendButton.setColorFilter(new PorterDuffColorFilter(audioVideoButtonContainerForbidden ?
@@ -13647,6 +13660,41 @@ public class ChatActivityEnterView extends FrameLayout implements
                     scheduledButton.setScaleX(1.0f);
                     scheduledButton.setScaleY(1.0f);
                     scheduledButton.setTranslationX(0);
+                }
+            }
+        } else if (isSecretChat()) {
+            shownSendButton = true;
+            audioVideoButtonContainer.setVisibility(GONE);
+            audioVideoSendButton.setScaleX(0.1f);
+            audioVideoSendButton.setScaleY(0.1f);
+            audioVideoSendButton.setAlpha(0.0f);
+            if (expandStickersButton != null && expandStickersButton.getVisibility() == VISIBLE) {
+                expandStickersButton.setScaleX(0.1f);
+                expandStickersButton.setScaleY(0.1f);
+                expandStickersButton.setAlpha(0.0f);
+                expandStickersButton.setVisibility(GONE);
+            }
+            cancelBotButton.setVisibility(GONE);
+            setSlowModeButtonVisible(false);
+            getSendButtonInternal().setVisibility(VISIBLE);
+            getSendButtonInternal().setScaleX(1.0f);
+            getSendButtonInternal().setScaleY(1.0f);
+            getSendButtonInternal().setAlpha(1.0f);
+            if (attachLayout != null && recordInterfaceState == 0) {
+                if (attachLayout.getVisibility() != VISIBLE && delegate != null && getVisibility() == VISIBLE) {
+                    delegate.onAttachButtonShow();
+                }
+                attachLayout.setVisibility(VISIBLE);
+                attachLayout.setAlpha(1.0f);
+                attachLayout.setScaleX(1.0f);
+                updateFieldRight(1);
+                if (sideButtons != null) {
+                    sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, animated);
+                }
+                if (attachButton != null) {
+                    attachButton.setAlpha(attachButtonAlpha = 1.0f);
+                    attachButton.setScaleX(1.0f);
+                    attachButton.setScaleY(1.0f);
                 }
             }
         } else if (

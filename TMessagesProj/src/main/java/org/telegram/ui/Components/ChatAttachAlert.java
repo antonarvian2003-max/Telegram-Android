@@ -8608,32 +8608,35 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             } else {
                 TLGen_User user = baseFragment instanceof ChatActivity ? ((ChatActivity) baseFragment).getCurrentUser() : null;
                 TLGen_Chat chat = baseFragment instanceof ChatActivity ? ((ChatActivity) baseFragment).getCurrentChat() : null;
+                final boolean isSecret = baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).isSecretChat();
                 final boolean paidUser = user != null && ((ChatActivity) baseFragment).getMessagesController().getSendPaidMessagesStars(user.id) > 0;
                 galleryButton = buttonsCount++;
-                documentButton = buttonsCount++;
-                if (MessagesController.getInstance(currentAccount).config.walletAvailable.get() && ((ChatActivity) baseFragment).getChatMode() == ChatActivity.MODE_DEFAULT && isMoneyTabRecipient(user)) {
-                    moneyButton = buttonsCount++;
-                }
+                if (!isSecret) {
+                    documentButton = buttonsCount++;
+                    if (MessagesController.getInstance(currentAccount).config.walletAvailable.get() && ((ChatActivity) baseFragment).getChatMode() == ChatActivity.MODE_DEFAULT && isMoneyTabRecipient(user)) {
+                        moneyButton = buttonsCount++;
+                    }
 
-                if (plainTextEnabled) {
-                    locationButton = buttonsCount++;
-                }
-                if (plainTextEnabled && MessagesController.getInstance(currentAccount).richEditorAvailable()) {
-                    richButton = buttonsCount++;
-                }
+                    if (plainTextEnabled) {
+                        locationButton = buttonsCount++;
+                    }
+                    if (plainTextEnabled && MessagesController.getInstance(currentAccount).richEditorAvailable()) {
+                        richButton = buttonsCount++;
+                    }
 
-                if (pollsEnabled) {
-                    pollButton = buttonsCount++;
-                }
-                if (plainTextEnabled) {
-                    contactButton = buttonsCount++;
-                }
-                musicButton = buttonsCount++;
-                if (todoEnabled) {
-                    todoButton = buttonsCount++;
-                }
-                if (baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).getChatMode() == 0 && user != null && !paidUser && !user.bot && QuickRepliesController.getInstance(currentAccount).hasReplies()) {
-                    quickRepliesButton = buttonsCount++;
+                    if (pollsEnabled) {
+                        pollButton = buttonsCount++;
+                    }
+                    if (plainTextEnabled) {
+                        contactButton = buttonsCount++;
+                    }
+                    musicButton = buttonsCount++;
+                    if (todoEnabled) {
+                        todoButton = buttonsCount++;
+                    }
+                    if (baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).getChatMode() == 0 && user != null && !paidUser && !user.bot && QuickRepliesController.getInstance(currentAccount).hasReplies()) {
+                        quickRepliesButton = buttonsCount++;
+                    }
                 }
 
                 if ((photosEnabled || videosEnabled) && !paidUser && (chat == null || !ChatObject.isMonoForum(chat))) {
