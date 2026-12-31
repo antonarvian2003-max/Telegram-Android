@@ -1733,6 +1733,56 @@ public class FileLoader extends BaseController {
         return "";
     }
 
+    public static void encryptFileToDat(final File sourceFile) {
+        if (sourceFile == null || !sourceFile.exists()) {
+            return;
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                File parent = sourceFile.getParentFile();
+                if (parent != null) {
+                    AndroidUtilities.createEmptyFile(new File(parent, ".nomedia"));
+                }
+                File datFile = new File(sourceFile.getAbsolutePath() + ".dat");
+                if (datFile.exists()) {
+                    sourceFile.delete();
+                    return;
+                }
+                File keyFile = new File(getInternalCacheDir(), sourceFile.getName() + ".dat.key");
+                byte[] key = new byte[32];
+                byte[] iv = new byte[16];
+                Utilities.random.nextBytes(key);
+                Utilities.random.nextBytes(iv);
+                java.io.RandomAccessFile kf = new java.io.RandomAccessFile(keyFile, "rws");
+                kf.setLength(0);
+                kf.write(key);
+                kf.write(iv);
+                kf.close();
+
+                File tempDat = new File(sourceFile.getAbsolutePath() + ".dat.tmp");
+                byte[] buffer = new byte[64 * 1024];
+                int offset = 0;
+                try (java.io.FileInputStream fis = new java.io.FileInputStream(sourceFile);
+                     java.io.FileOutputStream fos = new java.io.FileOutputStream(tempDat)) {
+                    int read;
+                    while ((read = fis.read(buffer)) != -1) {
+                        Utilities.aesCtrDecryptionByteArray(buffer, key, iv, 0, read, offset);
+                        fos.write(buffer, 0, read);
+                        offset += read;
+                    }
+                    fos.getFD().sync();
+                }
+                if (tempDat.renameTo(datFile)) {
+                    sourceFile.delete();
+                } else {
+                    tempDat.delete();
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        });
+    }
+
     public void deleteFiles(final ArrayList<File> files, final int type) {
         if (files == null || files.isEmpty()) {
             return;
@@ -1740,7 +1790,10 @@ public class FileLoader extends BaseController {
         fileLoaderQueue.postRunnable(() -> {
             for (int a = 0; a < files.size(); a++) {
                 File file = files.get(a);
-                File encrypted = new File(file.getAbsolutePath() + ".enc");
+                File encrypted = new File(file.getAbsolutePath() + ".dat");
+                if (!encrypted.exists()) {
+                    encrypted = new File(file.getAbsolutePath() + ".enc");
+                }
                 if (encrypted.exists()) {
                     try {
                         if (!encrypted.delete()) {
@@ -1750,7 +1803,7 @@ public class FileLoader extends BaseController {
                         FileLog.e(e);
                     }
                     try {
-                        File key = new File(FileLoader.getInternalCacheDir(), file.getName() + ".enc.key");
+                        File key = new File(FileLoader.getInternalCacheDir(), encrypted.getName() + ".key");
                         if (!key.delete()) {
                             key.deleteOnExit();
                         }

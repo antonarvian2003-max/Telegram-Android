@@ -8148,6 +8148,28 @@ public class MessagesController extends BaseController implements NotificationCe
         deleteDialog(did, 1, onlyHistory, 0, revoke, null, 0);
     }
 
+    public void checkExpiredSecretChats() {
+        int currentTime = getConnectionsManager().getCurrentTime();
+        if (currentTime <= 0) {
+            return;
+        }
+        ArrayList<TLGen_Dialog> dialogsCopy = new ArrayList<>(getAllDialogs());
+        for (int i = 0, n = dialogsCopy.size(); i < n; i++) {
+            TLGen_Dialog d = dialogsCopy.get(i);
+            if (d != null && DialogObject.isEncryptedDialog(d.id)) {
+                int encId = DialogObject.getEncryptedChatId(d.id);
+                TLRPC.EncryptedChat encryptedChat = getEncryptedChat(encId);
+                int refTime = d.last_message_date;
+                if (refTime <= 0 && encryptedChat != null) {
+                    refTime = encryptedChat.date;
+                }
+                if (refTime > 0 && currentTime - refTime >= 5 * 60 * 60) {
+                    deleteDialog(d.id, 0, true);
+                }
+            }
+        }
+    }
+
     public void setDialogHistoryTTL(long did, int ttl) {
         TLMethod_messages_setHistoryTTL req = new TLMethod_messages_setHistoryTTL();
         req.peer = getInputPeer(did);

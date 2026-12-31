@@ -3576,6 +3576,9 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         protected boolean canCopy() {
+            if (chatActivity != null && DialogObject.isEncryptedDialog(chatActivity.getDialogId())) {
+                return false;
+            }
             if (chatActivity != null && chatActivity.getDialogId() == UserObject.VERIFY) {
                 return true;
             }
@@ -4128,7 +4131,7 @@ public class ChatActivity extends BaseFragment implements
                         updateTopPanel(true);
                     }
                 } else if (id == call || id == video_call) {
-                    if (currentUser != null && getParentActivity() != null) {
+                    if (currentEncryptedChat == null && currentUser != null && getParentActivity() != null) {
                         VoIPHelper.startCall(currentUser, id == video_call, userInfo != null && userInfo.video_calls_available, getParentActivity(), getMessagesController().getUserFull(currentUser.id), getAccountInstance());
                     }
                 } else if (id == change_colors) {
@@ -4370,7 +4373,7 @@ public class ChatActivity extends BaseFragment implements
 
         if (chatMode == 0 && (threadMessageId == 0 || isTopic) && !UserObject.isReplyUser(currentUser) && !isReport()) {
             TLGen_UserFull userFull = null;
-            if (currentUser != null) {
+            if (currentUser != null && currentEncryptedChat == null) {
                 audioCallIconItem = menu.lazilyAddItem(call, R.drawable.call, themeDelegate);
                 audioCallIconItem.setContentDescription(LocaleController.getString(R.string.Call));
                 userFull = getMessagesController().getUserFull(currentUser.id);
@@ -4511,7 +4514,7 @@ public class ChatActivity extends BaseFragment implements
                 headerItem.lazilyAddSubItem(open_direct, R.drawable.msg_markunread, getString(R.string.ChannelOpenDirect));
                 headerItem.setSubItemShown(open_direct, ChatObject.isChannel(currentChat) && !ChatObject.isMonoForum(currentChat) && currentChat.linked_monoforum_id != 0 && ChatObject.canManageMonoForum(currentAccount, -currentChat.linked_monoforum_id));
             }
-            if (currentUser != null && chatMode != MODE_SAVED) {
+            if (currentUser != null && chatMode != MODE_SAVED && currentEncryptedChat == null) {
                 headerItem.lazilyAddSubItem(call, R.drawable.msg_callback, LocaleController.getString(R.string.Call));
                 headerItem.lazilyAddSubItem(video_call, R.drawable.msg_videocall, LocaleController.getString(R.string.VideoCall));
                 if (userFull != null && userFull.phone_calls_available) {
@@ -25729,8 +25732,8 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 if (headerItem != null) {
-                    showAudioCallAsIcon = userInfo.phone_calls_available && !inPreviewMode;
-                    if (userInfo.phone_calls_available) {
+                    showAudioCallAsIcon = currentEncryptedChat == null && userInfo.phone_calls_available && !inPreviewMode;
+                    if (currentEncryptedChat == null && userInfo.phone_calls_available) {
                         if (showAudioCallAsIcon) {
                             if (audioCallIconItem != null) {
                                 View item = audioCallIconItem.createView();
@@ -31685,7 +31688,7 @@ public class ChatActivity extends BaseFragment implements
         super.setInPreviewMode(value);
         if (currentUser != null && audioCallIconItem != null) {
             TLGen_UserFull userFull = getMessagesController().getUserFull(currentUser.id);
-            if (userFull != null && userFull.phone_calls_available) {
+            if (currentEncryptedChat == null && userFull != null && userFull.phone_calls_available) {
                 showAudioCallAsIcon = !inPreviewMode;
                 audioCallIconItem.setVisibility(View.VISIBLE);
             } else {
@@ -35456,6 +35459,9 @@ public class ChatActivity extends BaseFragment implements
                 break;
             }
             case OPTION_COPY: {
+                if (currentEncryptedChat != null) {
+                    break;
+                }
                 final TLGen_RichMessage copyRichMessage = selectedObject.messageOwner != null ? selectedObject.messageOwner.rich_message : null;
                 if (selectedObject.isDice()) {
                     AndroidUtilities.addToClipboard(selectedObject.getDiceEmoji());
@@ -48373,6 +48379,21 @@ public class ChatActivity extends BaseFragment implements
             items.add(getString(R.string.WelcomeMessageRevert));
             options.add(OPTION_WELCOME_REVERT);
             icons.add(R.drawable.outline_revert_24);
+        }
+
+        if (currentEncryptedChat != null) {
+            for (int i = options.size() - 1; i >= 0; i--) {
+                int opt = options.get(i);
+                if (opt == OPTION_COPY || opt == OPTION_COPY_LINK || opt == OPTION_COPY_PHONE_NUMBER || opt == OPTION_CALL) {
+                    options.remove(i);
+                    if (i < items.size()) {
+                        items.remove(i);
+                    }
+                    if (i < icons.size()) {
+                        icons.remove(i);
+                    }
+                }
+            }
         }
     }
 

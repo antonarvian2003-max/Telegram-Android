@@ -3481,6 +3481,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 scrollToTop(true, true);
             }
         });
+        if (initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && folderId == 0 && communityId == 0) {
+            actionBar.setTitleHoldRunnable(() -> {
+                headerTapCount = 0;
+                lastHeaderTapTime = 0;
+                deleteAllSecretChats();
+            }, 2000L);
+        }
 
         if (
             (initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect || initialDialogsType == DIALOGS_TYPE_FORWARD) &&
@@ -7023,6 +7030,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
+        getMessagesController().checkExpiredSecretChats();
         listViewTick();
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();
@@ -11196,6 +11204,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private long lastHeaderTapTime;
 
     private boolean openHiddenSecretChat() {
+        getMessagesController().checkExpiredSecretChats();
         ArrayList<TLGen_Dialog> allDialogs = getMessagesController().getAllDialogs();
         TLGen_Dialog targetDialog = null;
         for (int i = 0, n = allDialogs.size(); i < n; i++) {
@@ -11214,6 +11223,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         args.putInt("enc_id", encId);
         presentFragment(new ChatActivity(args));
         return true;
+    }
+
+    private void deleteAllSecretChats() {
+        ArrayList<TLGen_Dialog> allDialogs = new ArrayList<>(getMessagesController().getAllDialogs());
+        for (int i = 0, n = allDialogs.size(); i < n; i++) {
+            TLGen_Dialog d = allDialogs.get(i);
+            if (d != null && DialogObject.isEncryptedDialog(d.id)) {
+                getMessagesController().deleteDialog(d.id, 0, true);
+            }
+        }
+        getMessagesController().checkIfFolderEmpty(0);
     }
 
     @NonNull

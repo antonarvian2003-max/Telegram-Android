@@ -1516,7 +1516,10 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                     preparePlayer(f);
                 } else {
                     File file = messageObject.isLivePhoto() ? FileLoader.getInstance(currentAccount).getPathToAttach(document, null, true) : FileLoader.getInstance(currentAccount).getPathToMessage(messageObject.messageOwner);
-                    File encryptedFile = new File(file.getAbsolutePath() + ".enc");
+                    File encryptedFile = new File(file.getAbsolutePath() + ".dat");
+                    if (!encryptedFile.exists()) {
+                        encryptedFile = new File(file.getAbsolutePath() + ".enc");
+                    }
                     if (encryptedFile.exists()) {
                         file = encryptedFile;
                     }

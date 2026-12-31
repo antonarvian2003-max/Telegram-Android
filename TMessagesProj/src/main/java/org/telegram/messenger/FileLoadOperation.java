@@ -976,10 +976,10 @@ public class FileLoadOperation {
         if (webLocation != null) {
             String md5 = Utilities.MD5(webFile.url);
             if (encryptFile) {
-                fileNameTemp = md5 + ".temp.enc";
-                fileNameFinal = md5 + "." + ext + ".enc";
+                fileNameTemp = md5 + ".temp.dat";
+                fileNameFinal = md5 + "." + ext + ".dat";
                 if (key != null) {
-                    fileNameIv = md5 + "_64.iv.enc";
+                    fileNameIv = md5 + "_64.iv.dat";
                 }
             } else {
                 fileNameTemp = md5 + ".temp";
@@ -996,10 +996,10 @@ public class FileLoadOperation {
                 }
 
                 if (encryptFile) {
-                    fileNameTemp = location.volume_id + "_" + location.local_id + ".temp.enc";
-                    fileNameFinal = location.volume_id + "_" + location.local_id + "." + ext + ".enc";
+                    fileNameTemp = location.volume_id + "_" + location.local_id + ".temp.dat";
+                    fileNameFinal = location.volume_id + "_" + location.local_id + "." + ext + ".dat";
                     if (key != null) {
-                        fileNameIv = location.volume_id + "_" + location.local_id + "_64.iv.enc";
+                        fileNameIv = location.volume_id + "_" + location.local_id + "_64.iv.dat";
                     }
                 } else {
                     fileNameTemp = location.volume_id + "_" + location.local_id + ".temp";
@@ -1018,10 +1018,10 @@ public class FileLoadOperation {
                     return false;
                 }
                 if (encryptFile) {
-                    fileNameTemp = datacenterId + "_" + location.id + ".temp.enc";
-                    fileNameFinal = datacenterId + "_" + location.id + ext + ".enc";
+                    fileNameTemp = datacenterId + "_" + location.id + ".temp.dat";
+                    fileNameFinal = datacenterId + "_" + location.id + ext + ".dat";
                     if (key != null) {
-                        fileNameIv = datacenterId + "_" + location.id + "_64.iv.enc";
+                        fileNameIv = datacenterId + "_" + location.id + "_64.iv.dat";
                     }
                 } else {
                     fileNameTemp = datacenterId + "_" + location.id + ".temp";
@@ -1049,6 +1049,9 @@ public class FileLoadOperation {
             if (!encryptFile) {
                 cacheFileFinal = new File(storePath, storeFileName);
             } else {
+                if (storePath != null) {
+                    AndroidUtilities.createEmptyFile(new File(storePath, ".nomedia"));
+                }
                 cacheFileFinal = new File(storePath, fileNameFinal);
             }
         }

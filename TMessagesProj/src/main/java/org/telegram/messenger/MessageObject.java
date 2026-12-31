@@ -10498,7 +10498,10 @@ public class MessageObject {
 //            return true;
 //        }
         if (message instanceof TLRPC.TL_message_secret) {
-            return (getMedia(message) instanceof TLRPC.TL_messageMediaPhoto || isVideoMessage(message)) && message.ttl > 0 && message.ttl <= 60;
+            if (getMedia(message) instanceof TLRPC.TL_messageMediaPhoto) {
+                return true;
+            }
+            return isVideoMessage(message) && message.ttl > 0 && message.ttl <= 60;
         } else {
             return (getMedia(message) instanceof TLRPC.TL_messageMediaPhoto || getMedia(message) instanceof TLRPC.TL_messageMediaDocument) && getMedia(message).ttl_seconds != 0;
         }
@@ -12554,8 +12557,8 @@ public class MessageObject {
             TLRPC.PhotoSize currentPhotoObject = FileLoader.getClosestPhotoSizeWithSize(photoThumbs, AndroidUtilities.getPhotoSize(true));
             if (currentPhotoObject != null) {
                 File file = FileLoader.getInstance(currentAccount).getPathToMessage(messageOwner, useFileDatabaseQueue);
-                if (needDrawBluredPreview()) {
-                    mediaExists = FilePathDatabase.fileExists(new File(file.getAbsolutePath() + ".enc"));
+                if (needDrawBluredPreview() || shouldEncryptPhotoOrVideo()) {
+                    mediaExists = FilePathDatabase.fileExists(new File(file.getAbsolutePath() + ".dat")) || FilePathDatabase.fileExists(new File(file.getAbsolutePath() + ".enc"));
                 }
                 if (!mediaExists) {
                     mediaExists = FilePathDatabase.fileExists(file);
@@ -12575,7 +12578,7 @@ public class MessageObject {
                     file = FileLoader.getInstance(currentAccount).getPathToMessage(messageOwner, useFileDatabaseQueue);
                 }
                 if (type == TYPE_VIDEO && needDrawBluredPreview() || isVoiceOnce() || isRoundOnce()) {
-                    mediaExists = FilePathDatabase.fileExists(new File(file.getAbsolutePath() + ".enc"));
+                    mediaExists = FilePathDatabase.fileExists(new File(file.getAbsolutePath() + ".dat")) || FilePathDatabase.fileExists(new File(file.getAbsolutePath() + ".enc"));
                 }
                 if (!mediaExists) {
                     mediaExists = FilePathDatabase.fileExists(file);

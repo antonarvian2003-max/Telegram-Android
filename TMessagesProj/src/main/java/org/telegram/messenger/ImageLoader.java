@@ -1208,7 +1208,7 @@ public class ImageLoader {
                 int invert = 0;
                 int orientation = 0;
                 File cacheFileFinal = cacheImage.finalFilePath;
-                boolean inEncryptedFile = cacheImage.secureDocument != null || cacheImage.encryptionKeyPath != null && cacheFileFinal != null && cacheFileFinal.getAbsolutePath().endsWith(".enc");
+                boolean inEncryptedFile = cacheImage.secureDocument != null || cacheImage.encryptionKeyPath != null && cacheFileFinal != null && (cacheFileFinal.getAbsolutePath().endsWith(".dat") || cacheFileFinal.getAbsolutePath().endsWith(".enc"));
                 SecureDocumentKey secureDocumentKey;
                 byte[] secureDocumentHash;
                 if (cacheImage.secureDocument != null) {
@@ -3205,7 +3205,9 @@ public class ImageLoader {
                             if (cacheFile.exists()) {
                                 cacheFileExists = true;
                             } else if (cacheType == 2) {
-                                cacheFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), url + ".enc");
+                                File datFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), url + ".dat");
+                                File encFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), url + ".enc");
+                                cacheFile = (!datFile.exists() && encFile.exists()) ? encFile : datFile;
                             }
                             if (imageLocation.document != null) {
                                 if (imageLocation.document instanceof DocumentObject.ThemeDocument) {
@@ -3294,7 +3296,9 @@ public class ImageLoader {
                         img.imageType = imageLocation.imageType;
                     }
                     if (cacheType == 2) {
-                        img.encryptionKeyPath = new File(FileLoader.getInternalCacheDir(), url + ".enc.key");
+                        File datKey = new File(FileLoader.getInternalCacheDir(), url + ".dat.key");
+                        File encKey = new File(FileLoader.getInternalCacheDir(), url + ".enc.key");
+                        img.encryptionKeyPath = (!datKey.exists() && encKey.exists()) ? encKey : datKey;
                     }
                     img.addImageReceiver(imageReceiver, key, filter, type, guid);
 
@@ -4476,7 +4480,7 @@ public class ImageLoader {
                 File file = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(photoSize, true);
                 boolean isEncrypted = false;
                 if (MessageObject.shouldEncryptPhotoOrVideo(UserConfig.selectedAccount, message)) {
-                    file = new File(file.getAbsolutePath() + ".enc");
+                    file = new File(file.getAbsolutePath() + ".dat");
                     isEncrypted = true;
                 }
                 if (!file.exists()) {
@@ -4567,7 +4571,7 @@ public class ImageLoader {
                 File file = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(photoSize, true);
                 boolean isEncrypted = false;
                 if (MessageObject.shouldEncryptPhotoOrVideo(UserConfig.selectedAccount, message)) {
-                    file = new File(file.getAbsolutePath() + ".enc");
+                    file = new File(file.getAbsolutePath() + ".dat");
                     isEncrypted = true;
                 }
                 if (!file.exists()) {

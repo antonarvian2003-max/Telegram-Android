@@ -8704,6 +8704,11 @@ public class ChatActivityEnterView extends FrameLayout implements
 
             @Override
             public boolean onTextContextMenuItem(int id) {
+                if (parentFragment != null && parentFragment.getCurrentEncryptedChat() != null) {
+                    if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText || id == android.R.id.copy || id == android.R.id.cut) {
+                        return true;
+                    }
+                }
                 if (id == android.R.id.paste && handleRichHtmlPaste()) {
                     return true;
                 }
@@ -8801,7 +8806,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         TLRPC.EncryptedChat encryptedChat = parentFragment != null ? parentFragment.getCurrentEncryptedChat() : null;
         messageEditText.setAllowTextEntitiesIntersection(supportsSendingNewEntities());
         int flags = EditorInfo.IME_FLAG_NO_EXTRACT_UI;
-        if (isKeyboardSupportIncognitoMode() && encryptedChat != null) {
+        if (encryptedChat != null) {
             flags |= EditorInfoCompat.IME_FLAG_NO_PERSONALIZED_LEARNING;
         }
         messageEditText.setIncludeFontPadding(false);

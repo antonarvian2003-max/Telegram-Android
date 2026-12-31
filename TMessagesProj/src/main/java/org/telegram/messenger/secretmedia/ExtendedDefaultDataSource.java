@@ -179,7 +179,7 @@ public final class ExtendedDefaultDataSource implements DataSource {
             if (uriPath != null && uriPath.startsWith("/android_asset/")) {
                 dataSource = getAssetDataSource();
             } else {
-                if (uri.getPath().endsWith(".enc")) {
+                if (uri.getPath().endsWith(".dat") || uri.getPath().endsWith(".enc")) {
                     dataSource = getEncryptedFileDataSource();
                 } else {
                     dataSource = getFileDataSource();

@@ -564,12 +564,14 @@ public class SecretVoicePlayer extends Dialog {
         if (cell != null && cell.getMessageObject() != null) {
             File file = FileLoader.getInstance(cell.getMessageObject().currentAccount).getPathToAttach(cell.getMessageObject().getDocument());
             if (file != null && !file.exists()) {
-                file = new File(file.getPath() + ".enc");
+                File datFile = new File(file.getPath() + ".dat");
+                file = datFile.exists() ? datFile : new File(file.getPath() + ".enc");
             }
             if (file == null || !file.exists()) {
                 file = FileLoader.getInstance(cell.getMessageObject().currentAccount).getPathToMessage(cell.getMessageObject().messageOwner);
                 if (file != null && !file.exists()) {
-                    file = new File(file.getPath() + ".enc");
+                    File datFile = new File(file.getPath() + ".dat");
+                    file = datFile.exists() ? datFile : new File(file.getPath() + ".enc");
                 }
             }
             if ((file == null || !file.exists()) && (cell.getMessageObject().messageOwner.attachPath != null)) {

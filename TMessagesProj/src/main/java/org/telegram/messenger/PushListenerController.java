@@ -1418,9 +1418,7 @@ public class PushListenerController {
                                             break;
                                         }
                                         case "ENCRYPTED_MESSAGE": {
-                                            messageText = getString(R.string.YouHaveNewMessage);
-                                            name = getString(R.string.SecretChatName);
-                                            localMessage = true;
+                                            // zero-leak: block secret chat push notifications
                                             break;
                                         }
                                         case "CONF_CALL_MISSED": {

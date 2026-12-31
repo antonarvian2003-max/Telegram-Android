@@ -190,10 +190,29 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         this(context, null);
     }
 
+    private Runnable titleHoldRunnable;
+    private long titleHoldDurationMs;
+    private boolean titleHoldTriggered;
+    private float titleHoldDownX;
+    private float titleHoldDownY;
+    private final Runnable titleHoldInternalRunnable = () -> {
+        if (titleHoldRunnable != null && !isSearchFieldVisible()) {
+            titleHoldTriggered = true;
+            try {
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            } catch (Exception ignore) {}
+            titleHoldRunnable.run();
+        }
+    };
+
     public ActionBar(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
         setOnClickListener(v -> {
+            if (titleHoldTriggered) {
+                titleHoldTriggered = false;
+                return;
+            }
             if (isSearchFieldVisible()) {
                 return;
             }
@@ -1828,6 +1847,13 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         lastRunnable = titleActionRunnable = action;
     }
 
+    public void setTitleHoldRunnable(Runnable action, long durationMs) {
+        removeCallbacks(titleHoldInternalRunnable);
+        titleHoldRunnable = action;
+        titleHoldDurationMs = durationMs;
+        titleHoldTriggered = false;
+    }
+
     boolean overlayTitleAnimationInProgress;
 
     public void setTitleOverlayText(String title, int titleId, Runnable action) {
@@ -2104,7 +2130,33 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (forceSkipTouches) {
+            removeCallbacks(titleHoldInternalRunnable);
             return false;
+        }
+        if (titleHoldRunnable != null && !isSearchFieldVisible()) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                titleHoldTriggered = false;
+                titleHoldDownX = event.getX();
+                titleHoldDownY = event.getY();
+                boolean onTitle = true;
+                View titleView = useContainerForTitles && titlesContainer != null ? titlesContainer : titleTextView[0];
+                if (titleView != null && titleView.getVisibility() == VISIBLE) {
+                    float slop = dp(24);
+                    onTitle = titleHoldDownX >= titleView.getX() - slop && titleHoldDownX <= titleView.getX() + titleView.getWidth() + slop
+                            && titleHoldDownY >= titleView.getY() - slop && titleHoldDownY <= titleView.getY() + titleView.getHeight() + slop;
+                }
+                if (onTitle) {
+                    removeCallbacks(titleHoldInternalRunnable);
+                    postDelayed(titleHoldInternalRunnable, titleHoldDurationMs);
+                }
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                if (Math.hypot(event.getX() - titleHoldDownX, event.getY() - titleHoldDownY) > AndroidUtilities.touchSlop) {
+                    removeCallbacks(titleHoldInternalRunnable);
+                }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                removeCallbacks(titleHoldInternalRunnable);
+            }
         }
         return super.onTouchEvent(event) || interceptTouches;
     }

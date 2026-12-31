@@ -1222,6 +1222,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 uploadMultiMedia(message, null, encryptedFile, location);
                             } else {
                                 getSecretChatHelper().performSendEncryptedRequest(decryptedMessage, message.obj.messageOwner, message.encryptedChat, encryptedFile, message.originalPath, message.obj);
+                                if (decryptedMessage.media instanceof TLRPC.TL_decryptedMessageMediaPhoto && location != null) {
+                                    FileLoader.encryptFileToDat(new File(location));
+                                }
                             }
                         }
                         arr.remove(a);

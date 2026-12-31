@@ -7568,7 +7568,7 @@ public class AlertsCreator {
         builder.setTitle(LocaleController.getString(R.string.MessageLifetime));
         final NumberPicker numberPicker = new NumberPicker(context);
         numberPicker.setMinValue(0);
-        numberPicker.setMaxValue(20);
+        numberPicker.setMaxValue(21);
         if (encryptedChat.ttl > 0 && encryptedChat.ttl < 16) {
             numberPicker.setValue(encryptedChat.ttl);
         } else if (encryptedChat.ttl == 30) {
@@ -7577,10 +7577,12 @@ public class AlertsCreator {
             numberPicker.setValue(17);
         } else if (encryptedChat.ttl == 60 * 60) {
             numberPicker.setValue(18);
-        } else if (encryptedChat.ttl == 60 * 60 * 24) {
+        } else if (encryptedChat.ttl == 60 * 60 * 5) {
             numberPicker.setValue(19);
-        } else if (encryptedChat.ttl == 60 * 60 * 24 * 7) {
+        } else if (encryptedChat.ttl == 60 * 60 * 24) {
             numberPicker.setValue(20);
+        } else if (encryptedChat.ttl == 60 * 60 * 24 * 7) {
+            numberPicker.setValue(21);
         } else if (encryptedChat.ttl == 0) {
             numberPicker.setValue(0);
         }
@@ -7596,8 +7598,10 @@ public class AlertsCreator {
             } else if (value == 18) {
                 return LocaleController.formatTTLString(60 * 60);
             } else if (value == 19) {
-                return LocaleController.formatTTLString(60 * 60 * 24);
+                return LocaleController.formatTTLString(60 * 60 * 5);
             } else if (value == 20) {
+                return LocaleController.formatTTLString(60 * 60 * 24);
+            } else if (value == 21) {
                 return LocaleController.formatTTLString(60 * 60 * 24 * 7);
             }
             return "";
@@ -7615,8 +7619,10 @@ public class AlertsCreator {
             } else if (which == 18) {
                 encryptedChat.ttl = 60 * 60;
             } else if (which == 19) {
-                encryptedChat.ttl = 60 * 60 * 24;
+                encryptedChat.ttl = 60 * 60 * 5;
             } else if (which == 20) {
+                encryptedChat.ttl = 60 * 60 * 24;
+            } else if (which == 21) {
                 encryptedChat.ttl = 60 * 60 * 24 * 7;
             }
             if (oldValue != encryptedChat.ttl) {
