@@ -7040,14 +7040,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     }
 
     @Override
-    public void requestPermissions(@NonNull String[] permissions, int requestCode) {
-        if (isSecretChatActive()) {
-            isPickingMediaForSecretChat = true;
-        }
-        super.requestPermissions(permissions, requestCode);
-    }
-
-    @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         isPickingMediaForSecretChat = false;
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);

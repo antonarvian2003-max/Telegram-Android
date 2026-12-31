@@ -747,7 +747,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
 
                     boolean add = false;
                     if (DialogObject.isEncryptedDialog(did)) {
-                        if (!SharedConfig.hideSecretChats && (dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT || dialogsType == DialogsActivity.DIALOGS_TYPE_FORWARD)) {
+                        if (!org.telegram.messenger.SharedConfig.hideSecretChats && (dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT || dialogsType == DialogsActivity.DIALOGS_TYPE_FORWARD)) {
                             int encryptedChatId = DialogObject.getEncryptedChatId(did);
                             if (!encryptedToLoad.contains(encryptedChatId)) {
                                 encryptedToLoad.add(encryptedChatId);
