@@ -469,7 +469,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         getWindow().setBackgroundDrawable(new ActivityWindowEmptyBackgroundDrawable());
         getWindow().setFormat(PixelFormat.OPAQUE);
 
-        flagSecureReason = new FlagSecureReason(getWindow(), () -> SharedConfig.passcodeHash.length() > 0 && !SharedConfig.allowScreenCapture);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        flagSecureReason = new FlagSecureReason(getWindow(), () -> true);
         flagSecureReason.attach();
 
         super.onCreate(savedInstanceState);

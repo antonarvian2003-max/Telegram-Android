@@ -5352,7 +5352,7 @@ public class AndroidUtilities {
     }
 
     public static boolean allowScreenCapture() {
-        return SharedConfig.passcodeHash.length() == 0 || SharedConfig.allowScreenCapture;
+        return false;
     }
 
     public static File getSharingDirectory() {

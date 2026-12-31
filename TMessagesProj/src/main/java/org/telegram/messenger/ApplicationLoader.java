@@ -300,6 +300,40 @@ public class ApplicationLoader extends Application {
         }
 
         super.onCreate();
+        registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
+            private void applyFlagSecure(android.app.Activity activity) {
+                if (activity != null && activity.getWindow() != null) {
+                    activity.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                }
+            }
+
+            @Override
+            public void onActivityCreated(android.app.Activity activity, android.os.Bundle savedInstanceState) {
+                applyFlagSecure(activity);
+            }
+
+            @Override
+            public void onActivityStarted(android.app.Activity activity) {
+                applyFlagSecure(activity);
+            }
+
+            @Override
+            public void onActivityResumed(android.app.Activity activity) {
+                applyFlagSecure(activity);
+            }
+
+            @Override
+            public void onActivityPaused(android.app.Activity activity) {}
+
+            @Override
+            public void onActivityStopped(android.app.Activity activity) {}
+
+            @Override
+            public void onActivitySaveInstanceState(android.app.Activity activity, android.os.Bundle outState) {}
+
+            @Override
+            public void onActivityDestroyed(android.app.Activity activity) {}
+        });
 
         // The widget engine's isolated process has no files, network or accounts: none of the client starts there.
         if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {
