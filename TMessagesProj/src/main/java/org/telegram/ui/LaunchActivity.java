@@ -121,6 +121,7 @@ import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.FingerprintController;
 import org.telegram.messenger.FlagSecureReason;
+import org.telegram.ui.Components.RecentsPrivacyBlurController;
 import org.telegram.messenger.GenericProvider;
 import org.telegram.messenger.GiftAuctionController;
 import org.telegram.messenger.LiteMode;
@@ -387,6 +388,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     };
 
     private FlagSecureReason flagSecureReason;
+    private RecentsPrivacyBlurController recentsBlurController;
     private BroadcastReceiver debugThemeReceiver;
     private boolean debugInstantThemeSwitch;
     private WindowAnimatedInsetsProvider rootAnimatedInsetsListener;
@@ -529,6 +531,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 setVisibility(GONE);
             }
         });
+        recentsBlurController = new RecentsPrivacyBlurController(this, frameLayout);
         setupActionBarLayout();
         drawerLayoutContainer.setParentActionBarLayout(actionBarLayout);
         actionBarLayout.setDrawerLayoutContainer(drawerLayoutContainer);
@@ -7041,8 +7044,36 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         voipLaunchedInBackground = false;
     }
 
+    private boolean hasVisibleInternalDialog() {
+        if (passcodeDialog != null && passcodeDialog.isShowing()) {
+            return true;
+        }
+        if (getVisibleDialog() != null) {
+            return true;
+        }
+        BaseFragment lastFragment = getLastFragment();
+        return lastFragment != null && lastFragment.getVisibleDialog() != null;
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (recentsBlurController != null) {
+            if (!hasFocus) {
+                if (!hasVisibleInternalDialog()) {
+                    recentsBlurController.activate(visibleDialogs);
+                }
+            } else if (isResumed) {
+                recentsBlurController.deactivate(visibleDialogs, true);
+            }
+        }
+    }
+
     @Override
     protected void onPause() {
+        if (recentsBlurController != null) {
+            recentsBlurController.activate(visibleDialogs);
+        }
         super.onPause();
         isResumed = false;
         WidgetMedia.onAppPaused(true);
@@ -7300,6 +7331,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (flagSecureReason != null) {
             flagSecureReason.detach();
         }
+        if (recentsBlurController != null) {
+            recentsBlurController.onDestroy();
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && frameMetricsOverlayView != null) {
             frameMetricsOverlayView.detach();
@@ -7347,6 +7381,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     protected void onUserLeaveHint() {
+        if (recentsBlurController != null) {
+            recentsBlurController.activate(visibleDialogs);
+        }
         PipCoordinator.getInstance().onUserLeaveHint();
         for (Runnable callback : onUserLeaveHintListeners) {
             callback.run();
@@ -7361,6 +7398,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onResume() {
         super.onResume();
+        if (recentsBlurController != null && hasWindowFocus()) {
+            recentsBlurController.deactivate(visibleDialogs, true);
+        }
         WidgetMedia.onAppPaused(false);
         isResumed = true;
         PipCoordinator.getInstance().onActivityResume(this);
