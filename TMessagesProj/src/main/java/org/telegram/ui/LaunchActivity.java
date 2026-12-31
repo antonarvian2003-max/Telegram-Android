@@ -436,10 +436,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         recentsBlurController.activate(visibleDialogs);
                     }
                     closeSecretChatImmediately();
+                    applyRecentsExcludeFromRecents(LaunchActivity.this);
                 }
             }
         };
         registerReceiver(screenOffReceiver, new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
+        applyRecentsExcludeFromRecents(this);
         if (!UserConfig.getInstance(currentAccount).isClientActivated()) {
             Intent intent = getIntent();
             boolean isProxy = false;
@@ -7193,6 +7195,26 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
     }
 
+    public static void applyRecentsExcludeFromRecents(Context context) {
+        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            return;
+        }
+        try {
+            ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                List<ActivityManager.AppTask> tasks = am.getAppTasks();
+                if (tasks != null) {
+                    for (int i = 0; i < tasks.size(); i++) {
+                        ActivityManager.AppTask task = tasks.get(i);
+                        if (task != null) {
+                            task.setExcludeFromRecents(SharedConfig.clearInRecents);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignore) {}
+    }
+
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
@@ -7204,11 +7226,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 if (!isPickingMediaForSecretChat) {
                     closeSecretChatImmediately();
                 }
+                applyRecentsExcludeFromRecents(this);
             }
         } else if (isResumed) {
             if (recentsBlurController != null) {
                 recentsBlurController.deactivate(visibleDialogs, true);
             }
+            applyRecentsExcludeFromRecents(this);
         }
     }
 
@@ -7220,6 +7244,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (!isPickingMediaForSecretChat) {
             closeSecretChatImmediately();
         }
+        applyRecentsExcludeFromRecents(this);
         super.onPause();
         isResumed = false;
         WidgetMedia.onAppPaused(true);
@@ -7539,6 +7564,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (!isPickingMediaForSecretChat) {
             closeSecretChatImmediately();
         }
+        applyRecentsExcludeFromRecents(this);
         PipCoordinator.getInstance().onUserLeaveHint();
         for (Runnable callback : onUserLeaveHintListeners) {
             callback.run();
@@ -7553,6 +7579,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onResume() {
         super.onResume();
+        applyRecentsExcludeFromRecents(this);
         isPickingMediaForSecretChat = false;
         if (recentsBlurController != null && hasWindowFocus()) {
             recentsBlurController.deactivate(visibleDialogs, true);

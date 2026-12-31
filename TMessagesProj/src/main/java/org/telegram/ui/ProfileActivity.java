@@ -2628,6 +2628,79 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return actionBar;
     }
 
+    private void attachQrHoldTrigger(View qrButton) {
+        if (qrButton == null) {
+            return;
+        }
+        final boolean[] holdTriggered = new boolean[1];
+        final float[] downPos = new float[2];
+        final Runnable holdRunnable = () -> {
+            holdTriggered[0] = true;
+            qrButton.setPressed(false);
+            try {
+                qrButton.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            } catch (Throwable ignore) {}
+            showRecentsHiddenFeaturesDialog();
+        };
+        qrButton.setOnTouchListener((v, event) -> {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                holdTriggered[0] = false;
+                downPos[0] = event.getX();
+                downPos[1] = event.getY();
+                v.removeCallbacks(holdRunnable);
+                v.postDelayed(holdRunnable, 1000L);
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                if (Math.hypot(event.getX() - downPos[0], event.getY() - downPos[1]) > AndroidUtilities.touchSlop) {
+                    v.removeCallbacks(holdRunnable);
+                }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                v.removeCallbacks(holdRunnable);
+                if (holdTriggered[0]) {
+                    holdTriggered[0] = false;
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
+    private void showRecentsHiddenFeaturesDialog() {
+        Activity activity = getParentActivity();
+        if (activity == null) {
+            return;
+        }
+        LinearLayout container = new LinearLayout(activity);
+        container.setOrientation(LinearLayout.VERTICAL);
+
+        TextCheckCell blurCell = new TextCheckCell(activity, resourcesProvider);
+        blurCell.setTextAndCheck(getString(R.string.BlurInRecents), SharedConfig.blurInRecents, true);
+        blurCell.setBackground(Theme.getSelectorDrawable(false));
+        blurCell.setOnClickListener(v -> {
+            SharedConfig.blurInRecents = !SharedConfig.blurInRecents;
+            SharedConfig.saveConfig();
+            blurCell.setChecked(SharedConfig.blurInRecents);
+        });
+        container.addView(blurCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        TextCheckCell clearCell = new TextCheckCell(activity, resourcesProvider);
+        clearCell.setTextAndCheck(getString(R.string.ClearInRecents), SharedConfig.clearInRecents, false);
+        clearCell.setBackground(Theme.getSelectorDrawable(false));
+        clearCell.setOnClickListener(v -> {
+            SharedConfig.clearInRecents = !SharedConfig.clearInRecents;
+            SharedConfig.saveConfig();
+            clearCell.setChecked(SharedConfig.clearInRecents);
+            LaunchActivity.applyRecentsExcludeFromRecents(activity);
+        });
+        container.addView(clearCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity, resourcesProvider);
+        builder.setTitle(getString(R.string.HiddenFeatures));
+        builder.setView(container);
+        builder.setPositiveButton(getString(R.string.Close), null);
+        showDialog(builder.create());
+    }
+
     private boolean isInTabletRightLayout() {
         return AndroidUtilities.isTablet() && !inBubbleMode && parentLayout != null && LaunchActivity.instance != null && parentLayout == LaunchActivity.instance.getRightActionBarLayout();
     }
@@ -8186,6 +8259,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (hasMainTabs) {
             simpleActionBar.setBackButtonImage(R.drawable.outline_header_qr_24);
             simpleActionBar.setBackButtonContentDescription(getString(R.string.QrCode));
+            attachQrHoldTrigger(simpleActionBar.getBackButton());
         } else {
             simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
         }

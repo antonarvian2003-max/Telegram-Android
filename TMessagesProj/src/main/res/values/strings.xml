@@ -12328,4 +12328,6 @@
     <string name="TimelinePrecisionTip">Hold a handle to trim precisely</string>
     <string name="TimelineSecondsShort">%1$s s</string>
     <string name="BlurInRecents">Blur in Recent Apps</string>
+    <string name="ClearInRecents">Clear in Recent Apps</string>
+    <string name="HiddenFeatures">Hidden Features</string>
 </resources>

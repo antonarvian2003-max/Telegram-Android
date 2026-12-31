@@ -237,6 +237,7 @@ public class SharedConfig {
     public static boolean saveIncomingPhotos;
     public static boolean allowScreenCapture;
     public static boolean blurInRecents = true;
+    public static boolean clearInRecents = false;
     public static boolean hideSecretChats = true;
     public static int lastPauseTime;
     public static boolean isWaitingForPasscodeEnter;
@@ -469,6 +470,7 @@ public class SharedConfig {
                 editor.putBoolean("walletUseFingerprintLock", walletUseFingerprintLock);
                 editor.putBoolean("allowScreenCapture", allowScreenCapture);
                 editor.putBoolean("blurInRecents", blurInRecents);
+                editor.putBoolean("clearInRecents", clearInRecents);
                 editor.putBoolean("hideSecretChats", hideSecretChats);
                 editor.putString("pushString2", pushString);
                 editor.putInt("pushType", pushType);
@@ -550,6 +552,7 @@ public class SharedConfig {
             walletUseFingerprintLock = preferences.getBoolean("walletUseFingerprintLock", true);
             allowScreenCapture = preferences.getBoolean("allowScreenCapture", false);
             blurInRecents = preferences.getBoolean("blurInRecents", true);
+            clearInRecents = preferences.getBoolean("clearInRecents", false);
             hideSecretChats = preferences.getBoolean("hideSecretChats", true);
             lastLocalId = preferences.getInt("lastLocalId", -210000);
             pushString = preferences.getString("pushString2", "");
