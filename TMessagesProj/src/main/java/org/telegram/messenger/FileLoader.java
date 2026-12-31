@@ -1739,6 +1739,12 @@ public class FileLoader extends BaseController {
         }
         Utilities.globalQueue.postRunnable(() -> {
             try {
+                File cacheDir = getDirectory(MEDIA_DIR_CACHE);
+                String sourcePath = sourceFile.getCanonicalPath();
+                String cachePath = cacheDir != null ? cacheDir.getCanonicalPath() : "";
+                if (TextUtils.isEmpty(cachePath) || !sourcePath.startsWith(cachePath)) {
+                    return;
+                }
                 File parent = sourceFile.getParentFile();
                 if (parent != null) {
                     AndroidUtilities.createEmptyFile(new File(parent, ".nomedia"));
@@ -1776,6 +1782,39 @@ public class FileLoader extends BaseController {
                     sourceFile.delete();
                 } else {
                     tempDat.delete();
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        });
+    }
+
+    public static void wipeAllEncryptedFiles() {
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                File cacheDir = getDirectory(MEDIA_DIR_CACHE);
+                if (cacheDir != null && cacheDir.isDirectory()) {
+                    File[] files = cacheDir.listFiles();
+                    if (files != null) {
+                        for (File f : files) {
+                            String name = f.getName();
+                            if (name.endsWith(".dat") || name.endsWith(".dat.tmp") || name.endsWith(".enc")) {
+                                f.delete();
+                            }
+                        }
+                    }
+                }
+                File internalCache = getInternalCacheDir();
+                if (internalCache != null && internalCache.isDirectory()) {
+                    File[] keys = internalCache.listFiles();
+                    if (keys != null) {
+                        for (File f : keys) {
+                            String name = f.getName();
+                            if (name.endsWith(".dat.key") || name.endsWith(".enc.key")) {
+                                f.delete();
+                            }
+                        }
+                    }
                 }
             } catch (Exception e) {
                 FileLog.e(e);

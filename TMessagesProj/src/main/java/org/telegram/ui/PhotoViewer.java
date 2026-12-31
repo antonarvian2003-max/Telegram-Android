@@ -4998,6 +4998,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                     closePhoto(true, false);
                 } else if (id == gallery_menu_save) {
+                    if (currentMessageObject != null && DialogObject.isEncryptedDialog(currentMessageObject.getDialogId())) {
+                        return;
+                    }
                     if (pageBlocksAdapter != null && !allowShare) {
                         return;
                     }
@@ -5610,8 +5613,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         ThemeBind.textColor(button, Theme.key_text_RedBold, PhotoViewer.this.resourcesProvider);
                     }
                 } else if (id == gallery_menu_share || id == gallery_menu_share2) {
+                    if (currentMessageObject != null && DialogObject.isEncryptedDialog(currentMessageObject.getDialogId())) {
+                        return;
+                    }
                     onSharePressed();
                 } else if (id == gallery_menu_openin) {
+                    if (currentMessageObject != null && DialogObject.isEncryptedDialog(currentMessageObject.getDialogId())) {
+                        return;
+                    }
                     try {
                         if (isEmbedVideo) {
                             Browser.openUrl(parentActivity, MessageObject.getMedia(currentMessageObject.messageOwner).webpage.url);
@@ -14945,7 +14954,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (DialogObject.isEncryptedDialog(currentDialogId) && !isEmbedVideo || noforwards) {
                 setItemVisible(sendItem, false, false);
             }
-            if (isEmbedVideo || newMessageObject.messageOwner.ttl != 0 && newMessageObject.messageOwner.ttl < 60 * 60 || noforwards) {
+            if (isEmbedVideo || DialogObject.isEncryptedDialog(currentDialogId) || newMessageObject.messageOwner.ttl != 0 && newMessageObject.messageOwner.ttl < 60 * 60 || noforwards) {
                 allowShare = false;
                 galleryButton.setVisibility(View.GONE);
                 galleryGap.setVisibility(View.GONE);

@@ -11233,6 +11233,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 getMessagesController().deleteDialog(d.id, 0, true);
             }
         }
+        ImageLoader.getInstance().clearMemory();
+        FileLoader.wipeAllEncryptedFiles();
         getMessagesController().checkIfFolderEmpty(0);
     }
 

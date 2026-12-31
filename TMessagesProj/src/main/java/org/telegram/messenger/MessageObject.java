@@ -10498,10 +10498,7 @@ public class MessageObject {
 //            return true;
 //        }
         if (message instanceof TLRPC.TL_message_secret) {
-            if (getMedia(message) instanceof TLRPC.TL_messageMediaPhoto) {
-                return true;
-            }
-            return isVideoMessage(message) && message.ttl > 0 && message.ttl <= 60;
+            return getMedia(message) instanceof TLRPC.TL_messageMediaPhoto || getMedia(message) instanceof TLRPC.TL_messageMediaDocument;
         } else {
             return (getMedia(message) instanceof TLRPC.TL_messageMediaPhoto || getMedia(message) instanceof TLRPC.TL_messageMediaDocument) && getMedia(message).ttl_seconds != 0;
         }
@@ -12577,7 +12574,7 @@ public class MessageObject {
                 } else {
                     file = FileLoader.getInstance(currentAccount).getPathToMessage(messageOwner, useFileDatabaseQueue);
                 }
-                if (type == TYPE_VIDEO && needDrawBluredPreview() || isVoiceOnce() || isRoundOnce()) {
+                if (type == TYPE_VIDEO && needDrawBluredPreview() || isVoiceOnce() || isRoundOnce() || shouldEncryptPhotoOrVideo()) {
                     mediaExists = FilePathDatabase.fileExists(new File(file.getAbsolutePath() + ".dat")) || FilePathDatabase.fileExists(new File(file.getAbsolutePath() + ".enc"));
                 }
                 if (!mediaExists) {

@@ -8153,6 +8153,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (currentTime <= 0) {
             return;
         }
+        boolean deletedAny = false;
         ArrayList<TLGen_Dialog> dialogsCopy = new ArrayList<>(getAllDialogs());
         for (int i = 0, n = dialogsCopy.size(); i < n; i++) {
             TLGen_Dialog d = dialogsCopy.get(i);
@@ -8165,8 +8166,12 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 if (refTime > 0 && currentTime - refTime >= 5 * 60 * 60) {
                     deleteDialog(d.id, 0, true);
+                    deletedAny = true;
                 }
             }
+        }
+        if (deletedAny) {
+            ImageLoader.getInstance().clearMemory();
         }
     }
 

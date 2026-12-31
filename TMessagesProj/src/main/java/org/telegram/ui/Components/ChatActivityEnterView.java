@@ -8337,13 +8337,13 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return null;
             }
             try {
-                if (isEditingBusinessLink() || isLiveComment) {
+                if (isEditingBusinessLink() || isLiveComment || (parentFragment != null && parentFragment.getCurrentEncryptedChat() != null)) {
                     EditorInfoCompat.setContentMimeTypes(editorInfo, null);
                 } else {
                     EditorInfoCompat.setContentMimeTypes(editorInfo, new String[]{"image/gif", "image/*", "image/jpg", "image/png", "image/webp"});
                 }
                 final InputConnectionCompat.OnCommitContentListener callback = (inputContentInfo, flags, opts) -> {
-                    if (isLiveComment) {
+                    if (isLiveComment || (parentFragment != null && parentFragment.getCurrentEncryptedChat() != null)) {
                         return true;
                     }
                     if (BuildCompat.isAtLeastNMR1() && (flags & InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION) != 0) {
