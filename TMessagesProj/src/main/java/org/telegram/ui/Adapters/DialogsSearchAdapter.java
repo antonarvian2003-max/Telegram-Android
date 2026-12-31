@@ -747,7 +747,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
 
                     boolean add = false;
                     if (DialogObject.isEncryptedDialog(did)) {
-                        if (dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT || dialogsType == DialogsActivity.DIALOGS_TYPE_FORWARD) {
+                        if (!SharedConfig.hideSecretChats && (dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT || dialogsType == DialogsActivity.DIALOGS_TYPE_FORWARD)) {
                             int encryptedChatId = DialogObject.getEncryptedChatId(did);
                             if (!encryptedToLoad.contains(encryptedChatId)) {
                                 encryptedToLoad.add(encryptedChatId);

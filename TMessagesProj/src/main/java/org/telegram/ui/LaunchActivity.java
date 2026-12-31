@@ -389,6 +389,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     private FlagSecureReason flagSecureReason;
     private RecentsPrivacyBlurController recentsBlurController;
+    private boolean isPickingMediaForSecretChat;
+    private BroadcastReceiver screenOffReceiver;
     private BroadcastReceiver debugThemeReceiver;
     private boolean debugInstantThemeSwitch;
     private WindowAnimatedInsetsProvider rootAnimatedInsetsListener;
@@ -425,6 +427,19 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (BuildVars.DEBUG_VERSION || BuildVars.DEBUG_PRIVATE_VERSION) {
             registerDebugThemeReceiver();
         }
+        screenOffReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent != null && Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                    isPickingMediaForSecretChat = false;
+                    if (recentsBlurController != null) {
+                        recentsBlurController.activate(visibleDialogs);
+                    }
+                    closeSecretChatImmediately();
+                }
+            }
+        };
+        registerReceiver(screenOffReceiver, new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
         if (!UserConfig.getInstance(currentAccount).isClientActivated()) {
             Intent intent = getIntent();
             boolean isProxy = false;
@@ -6923,8 +6938,34 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         return rightActionBarLayout;
     }
 
+    private boolean isMediaPickerIntent(Intent intent, int requestCode) {
+        if (requestCode == 0 || requestCode == 1 || requestCode == 2 || requestCode == 14 || requestCode == 21 || requestCode == 28) {
+            return true;
+        }
+        if (intent == null) {
+            return false;
+        }
+        String action = intent.getAction();
+        return Intent.ACTION_GET_CONTENT.equals(action)
+                || Intent.ACTION_PICK.equals(action)
+                || Intent.ACTION_OPEN_DOCUMENT.equals(action)
+                || Intent.ACTION_CHOOSER.equals(action)
+                || android.provider.MediaStore.ACTION_IMAGE_CAPTURE.equals(action)
+                || android.provider.MediaStore.ACTION_VIDEO_CAPTURE.equals(action)
+                || "android.provider.action.PICK_IMAGES".equals(action);
+    }
+
+    @Override
+    public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
+        if (isSecretChatActive() && isMediaPickerIntent(intent, requestCode)) {
+            isPickingMediaForSecretChat = true;
+        }
+        super.startActivityForResult(intent, requestCode, options);
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        isPickingMediaForSecretChat = false;
         if (SharedConfig.passcodeHash.length() != 0 && SharedConfig.lastPauseTime != 0) {
             SharedConfig.lastPauseTime = 0;
             if (BuildVars.LOGS_ENABLED) {
@@ -6998,7 +7039,16 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     }
 
     @Override
+    public void requestPermissions(@NonNull String[] permissions, int requestCode) {
+        if (isSecretChatActive()) {
+            isPickingMediaForSecretChat = true;
+        }
+        super.requestPermissions(permissions, requestCode);
+    }
+
+    @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        isPickingMediaForSecretChat = false;
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_CODE_SIM_NUMBER) {
             if (simBindPermissionAccount >= 0) {
@@ -7055,15 +7105,99 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         return lastFragment != null && lastFragment.getVisibleDialog() != null;
     }
 
+    private boolean isSecretChatActive() {
+        if (!SharedConfig.hideSecretChats) {
+            return false;
+        }
+        if (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible()) {
+            return true;
+        }
+        return hasEncryptedChatInLayout(actionBarLayout)
+                || (AndroidUtilities.isTablet() && (hasEncryptedChatInLayout(rightActionBarLayout) || hasEncryptedChatInLayout(layersActionBarLayout)));
+    }
+
+    private boolean hasEncryptedChatInLayout(INavigationLayout layout) {
+        if (layout == null || layout.getFragmentStack() == null) {
+            return false;
+        }
+        List<BaseFragment> stack = layout.getFragmentStack();
+        for (int i = 0; i < stack.size(); i++) {
+            BaseFragment fragment = stack.get(i);
+            if (fragment instanceof ChatActivity && ((ChatActivity) fragment).getCurrentEncryptedChat() != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void closeSecretChatImmediately() {
+        if (!SharedConfig.hideSecretChats || !isSecretChatActive()) {
+            return;
+        }
+        try {
+            if (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible()) {
+                SecretMediaViewer.getInstance().closePhoto(false, false);
+            }
+        } catch (Throwable ignore) {}
+        try {
+            if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
+                PhotoViewer.getInstance().closePhoto(false, false);
+            }
+        } catch (Throwable ignore) {}
+        try {
+            for (int i = visibleDialogs.size() - 1; i >= 0; i--) {
+                Dialog dialog = visibleDialogs.get(i);
+                if (dialog != null && dialog.isShowing()) {
+                    dialog.dismiss();
+                }
+            }
+            visibleDialogs.clear();
+        } catch (Throwable ignore) {}
+
+        closeEncryptedFragmentsInLayout(actionBarLayout);
+        if (AndroidUtilities.isTablet()) {
+            closeEncryptedFragmentsInLayout(rightActionBarLayout);
+            closeEncryptedFragmentsInLayout(layersActionBarLayout);
+        }
+        if (frameLayout != null) {
+            frameLayout.invalidate();
+        }
+        if (getWindow() != null && getWindow().getDecorView() != null) {
+            getWindow().getDecorView().invalidate();
+        }
+    }
+
+    private void closeEncryptedFragmentsInLayout(INavigationLayout layout) {
+        if (layout == null || layout.getFragmentStack() == null) {
+            return;
+        }
+        List<BaseFragment> stack = layout.getFragmentStack();
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            BaseFragment fragment = stack.get(i);
+            if (fragment instanceof ChatActivity && ((ChatActivity) fragment).getCurrentEncryptedChat() != null) {
+                if (i == stack.size() - 1) {
+                    layout.closeLastFragment(false, true);
+                } else {
+                    layout.removeFragmentFromStack(fragment, true);
+                }
+            }
+        }
+    }
+
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (recentsBlurController != null) {
-            if (!hasFocus) {
-                if (!hasVisibleInternalDialog()) {
+        if (!hasFocus) {
+            if (!hasVisibleInternalDialog()) {
+                if (recentsBlurController != null) {
                     recentsBlurController.activate(visibleDialogs);
                 }
-            } else if (isResumed) {
+                if (!isPickingMediaForSecretChat) {
+                    closeSecretChatImmediately();
+                }
+            }
+        } else if (isResumed) {
+            if (recentsBlurController != null) {
                 recentsBlurController.deactivate(visibleDialogs, true);
             }
         }
@@ -7073,6 +7207,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     protected void onPause() {
         if (recentsBlurController != null) {
             recentsBlurController.activate(visibleDialogs);
+        }
+        if (!isPickingMediaForSecretChat) {
+            closeSecretChatImmediately();
         }
         super.onPause();
         isResumed = false;
@@ -7334,6 +7471,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (recentsBlurController != null) {
             recentsBlurController.onDestroy();
         }
+        if (screenOffReceiver != null) {
+            try {
+                unregisterReceiver(screenOffReceiver);
+            } catch (Throwable ignore) {}
+            screenOffReceiver = null;
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && frameMetricsOverlayView != null) {
             frameMetricsOverlayView.detach();
@@ -7384,6 +7527,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (recentsBlurController != null) {
             recentsBlurController.activate(visibleDialogs);
         }
+        if (!isPickingMediaForSecretChat) {
+            closeSecretChatImmediately();
+        }
         PipCoordinator.getInstance().onUserLeaveHint();
         for (Runnable callback : onUserLeaveHintListeners) {
             callback.run();
@@ -7398,6 +7544,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onResume() {
         super.onResume();
+        isPickingMediaForSecretChat = false;
         if (recentsBlurController != null && hasWindowFocus()) {
             recentsBlurController.deactivate(visibleDialogs, true);
         }

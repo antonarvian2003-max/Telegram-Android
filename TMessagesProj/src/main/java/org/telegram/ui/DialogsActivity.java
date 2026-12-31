@@ -3456,6 +3456,22 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             actionBar.setClipContent(true);
         //}
         actionBar.setTitleActionRunnable(() -> {
+            if (SharedConfig.hideSecretChats && initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && folderId == 0 && communityId == 0) {
+                long now = System.currentTimeMillis();
+                if (now - lastHeaderTapTime > 900) {
+                    headerTapCount = 1;
+                } else {
+                    headerTapCount++;
+                }
+                lastHeaderTapTime = now;
+                if (headerTapCount >= 3) {
+                    headerTapCount = 0;
+                    lastHeaderTapTime = 0;
+                    if (openHiddenSecretChat()) {
+                        return;
+                    }
+                }
+            }
             if (initialDialogsType != DIALOGS_TYPE_WIDGET) {
                 hideFloatingButton(false);
             }
@@ -11176,8 +11192,58 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private ArrayList<TLGen_Dialog> botShareDialogs;
 
+    private int headerTapCount;
+    private long lastHeaderTapTime;
+
+    private boolean openHiddenSecretChat() {
+        ArrayList<TLGen_Dialog> allDialogs = getMessagesController().getAllDialogs();
+        TLGen_Dialog targetDialog = null;
+        for (int i = 0, n = allDialogs.size(); i < n; i++) {
+            TLGen_Dialog d = allDialogs.get(i);
+            if (d != null && DialogObject.isEncryptedDialog(d.id)) {
+                if (targetDialog == null || d.last_message_date > targetDialog.last_message_date) {
+                    targetDialog = d;
+                }
+            }
+        }
+        if (targetDialog == null) {
+            return false;
+        }
+        int encId = DialogObject.getEncryptedChatId(targetDialog.id);
+        Bundle args = new Bundle();
+        args.putInt("enc_id", encId);
+        presentFragment(new ChatActivity(args));
+        return true;
+    }
+
     @NonNull
     public ArrayList<TLGen_Dialog> getDialogsArray(int currentAccount, int dialogsType, int folderId, boolean frozen) {
+        ArrayList<TLGen_Dialog> list = getDialogsArrayInternal(currentAccount, dialogsType, folderId, frozen);
+        if (!SharedConfig.hideSecretChats || list.isEmpty()) {
+            return list;
+        }
+        boolean hasEncrypted = false;
+        for (int i = 0, n = list.size(); i < n; i++) {
+            if (DialogObject.isEncryptedDialog(list.get(i).id)) {
+                hasEncrypted = true;
+                break;
+            }
+        }
+        if (!hasEncrypted) {
+            return list;
+        }
+        ArrayList<TLGen_Dialog> filtered = new ArrayList<>(list.size());
+        for (int i = 0, n = list.size(); i < n; i++) {
+            TLGen_Dialog d = list.get(i);
+            if (!DialogObject.isEncryptedDialog(d.id)) {
+                filtered.add(d);
+            }
+        }
+        return filtered;
+    }
+
+    @NonNull
+    private ArrayList<TLGen_Dialog> getDialogsArrayInternal(int currentAccount, int dialogsType, int folderId, boolean frozen) {
         if (frozen && frozenDialogsList != null) {
             return frozenDialogsList;
         }
