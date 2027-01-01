@@ -45,14 +45,12 @@ public class CamouflageNotificationManager {
     public static final int METHOD_UNREAD_MUTED_FALLBACK = 4;
 
     public static final int CAMOUFLAGE_NOTIF_ID = 740001;
-    private static final long BURST_THROTTLE_MS = 4000L;
     private static final int MAX_TEXT_LENGTH = 160;
     private static final int MAX_INBOX_LINES = 4;
 
-    private static final Object BURST_LOCK = new Object();
-    private static boolean burstScheduled = false;
-    private static Runnable pendingBurstRunnable = null;
-    private static int pendingBurstAccount = -1;
+    private static final Object SESSION_LOCK = new Object();
+    private static ReplayCandidate activeSessionCandidate = null;
+    private static int activeSessionAccount = -1;
 
     private static class ReplayCandidate {
         long dialogId;
@@ -68,13 +66,9 @@ public class CamouflageNotificationManager {
 
     public static void cancelCamouflageNotification(Context context) {
         try {
-            synchronized (BURST_LOCK) {
-                if (pendingBurstRunnable != null && pendingBurstAccount >= 0) {
-                    MessagesStorage.getInstance(pendingBurstAccount).getStorageQueue().cancelRunnable(pendingBurstRunnable);
-                }
-                pendingBurstRunnable = null;
-                pendingBurstAccount = -1;
-                burstScheduled = false;
+            synchronized (SESSION_LOCK) {
+                activeSessionCandidate = null;
+                activeSessionAccount = -1;
             }
             Context ctx = context != null ? context : ApplicationLoader.applicationContext;
             if (ctx != null) {
@@ -94,34 +88,6 @@ public class CamouflageNotificationManager {
             return;
         }
         DispatchQueue2 storageQueue = MessagesStorage.getInstance(currentAccount).getStorageQueue();
-        long now = System.currentTimeMillis();
-        long lastTs = StealthPrefs.getLastCamouflageTimestamp();
-        long elapsed = now - lastTs;
-
-        if (lastTs > 0 && elapsed >= 0 && elapsed < BURST_THROTTLE_MS) {
-            synchronized (BURST_LOCK) {
-                if (burstScheduled) {
-                    return;
-                }
-                burstScheduled = true;
-                pendingBurstAccount = currentAccount;
-                pendingBurstRunnable = () -> {
-                    synchronized (BURST_LOCK) {
-                        burstScheduled = false;
-                        pendingBurstRunnable = null;
-                        pendingBurstAccount = -1;
-                    }
-                    try {
-                        handleSecretChatIncomingInternal(currentAccount);
-                    } catch (Throwable e) {
-                        FileLog.e(e);
-                    }
-                };
-                storageQueue.postRunnable(pendingBurstRunnable, BURST_THROTTLE_MS - elapsed);
-            }
-            return;
-        }
-
         storageQueue.postRunnable(() -> {
             try {
                 handleSecretChatIncomingInternal(currentAccount);
@@ -145,9 +111,29 @@ public class CamouflageNotificationManager {
         }
 
         long now = System.currentTimeMillis();
+        int sessionCount = StealthPrefs.getCamouflageSessionCount();
 
-        // Method 1: Real Notification Piggyback (only if a non-camouflage active notification exists and wasn't already piggybacked this session)
-        if (tryPiggybackActiveNotification(context, nm, now)) {
+        // Single Silent-Update with Live Timestamp for 2nd+ bubbles in the same session
+        if (sessionCount > 0) {
+            ReplayCandidate existingCandidate;
+            int existingAccount;
+            synchronized (SESSION_LOCK) {
+                existingCandidate = activeSessionCandidate;
+                existingAccount = activeSessionAccount;
+            }
+            if (existingCandidate != null && existingAccount == currentAccount) {
+                showCamouflageNotification(context, nm, currentAccount, existingCandidate, now, true);
+                return;
+            }
+            if (tryPiggybackActiveNotification(context, nm, now, true)) {
+                StealthPrefs.recordCamouflageEvent(METHOD_PIGGYBACK, now, null);
+                return;
+            }
+        }
+
+        // 1st bubble in session (or session state restored after process restart)
+        // Method 1: Real Notification Piggyback
+        if (tryPiggybackActiveNotification(context, nm, now, sessionCount > 0)) {
             StealthPrefs.recordCamouflageEvent(METHOD_PIGGYBACK, now, null);
             return;
         }
@@ -171,7 +157,11 @@ public class CamouflageNotificationManager {
             return;
         }
 
-        showCamouflageNotification(context, nm, currentAccount, candidate, now);
+        synchronized (SESSION_LOCK) {
+            activeSessionCandidate = candidate;
+            activeSessionAccount = currentAccount;
+        }
+        showCamouflageNotification(context, nm, currentAccount, candidate, now, sessionCount > 0);
     }
 
     private static ReplayCandidate selectNextCandidate(
@@ -200,7 +190,7 @@ public class CamouflageNotificationManager {
         return candidate;
     }
 
-    private static boolean tryPiggybackActiveNotification(Context context, NotificationManager nm, long now) {
+    private static boolean tryPiggybackActiveNotification(Context context, NotificationManager nm, long now, boolean allowSameSbnUpdate) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
             return false;
         }
@@ -237,14 +227,14 @@ public class CamouflageNotificationManager {
                 return false;
             }
             String sbnKey = target.getId() + ":" + target.getPostTime();
-            if (StealthPrefs.getCamouflageSessionCount() > 0 && TextUtils.equals(sbnKey, StealthPrefs.getLastPiggybackedSbnKey())) {
-                // Avoid repeating the exact same active notification during a burst; rotate to Method 2/3/4
+            if (!allowSameSbnUpdate && StealthPrefs.getCamouflageSessionCount() > 0 && TextUtils.equals(sbnKey, StealthPrefs.getLastPiggybackedSbnKey())) {
                 return false;
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 try {
                     Notification.Builder recovered = Notification.Builder.recoverBuilder(context, target.getNotification());
                     recovered.setOnlyAlertOnce(true);
+                    recovered.setShowWhen(true);
                     recovered.setWhen(now);
                     nm.notify(target.getTag(), target.getId(), recovered.build());
                 } catch (Throwable ignore) {
@@ -548,11 +538,9 @@ public class CamouflageNotificationManager {
             NotificationManager nm,
             int currentAccount,
             ReplayCandidate candidate,
-            long now
+            long now,
+            boolean isBurstUpdate
     ) {
-        int sessionCount = StealthPrefs.getCamouflageSessionCount();
-        boolean isBurstUpdate = sessionCount > 0;
-
         PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         boolean isScreenOn = pm != null && pm.isInteractive();
         boolean silent = isBurstUpdate || isScreenOn;
@@ -580,7 +568,7 @@ public class CamouflageNotificationManager {
                 .setContentIntent(contentIntent)
                 .setAutoCancel(true)
                 .setShowWhen(true)
-                .setWhen(candidate.date > 0 ? ((long) candidate.date) * 1000L : now)
+                .setWhen(now)
                 .setColor(0xff11acfa)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE);
 
