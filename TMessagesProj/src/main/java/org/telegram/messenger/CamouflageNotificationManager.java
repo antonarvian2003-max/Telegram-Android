@@ -93,7 +93,7 @@ public class CamouflageNotificationManager {
         if (!StealthPrefs.isCamouflageSecretNotifEnabled()) {
             return;
         }
-        DispatchQueue storageQueue = MessagesStorage.getInstance(currentAccount).getStorageQueue();
+        DispatchQueue2 storageQueue = MessagesStorage.getInstance(currentAccount).getStorageQueue();
         long now = System.currentTimeMillis();
         long lastTs = StealthPrefs.getLastCamouflageTimestamp();
         long elapsed = now - lastTs;
