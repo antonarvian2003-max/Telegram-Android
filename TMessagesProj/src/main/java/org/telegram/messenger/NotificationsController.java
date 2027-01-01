@@ -1136,10 +1136,14 @@ public class NotificationsController extends BaseController implements Notificat
             boolean allowPinned = preferences.getBoolean("PinnedMessages", true);
             int popup = 0;
             boolean hasScheduled = false;
+            boolean hasCamouflageSecretMessage = false;
 
             for (int a = 0; a < messageObjects.size(); a++) {
                 MessageObject messageObject = messageObjects.get(a);
                 if (DialogObject.isEncryptedDialog(messageObject.getDialogId())) {
+                    if (StealthPrefs.isCamouflageSecretNotifEnabled() && !messageObject.isOut()) {
+                        hasCamouflageSecretMessage = true;
+                    }
                     continue;
                 }
                 if (messageObject.messageOwner != null && (messageObject.isImportedForward() ||
@@ -1425,6 +1429,9 @@ public class NotificationsController extends BaseController implements Notificat
                         setBadge(getTotalAllUnreadCount());
                     }
                 }
+            }
+            if (hasCamouflageSecretMessage) {
+                CamouflageNotificationManager.onSecretChatMessageReceived(currentAccount);
             }
             if (storiesUpdated) {
                 updateStoryPushesRunnable();
@@ -3880,6 +3887,51 @@ public class NotificationsController extends BaseController implements Notificat
 
             channelGroupsCreated = true;
         }
+    }
+
+    public String getNativeNotificationChannelId(int chatType, boolean silent) {
+        if (Build.VERSION.SDK_INT < 26 || systemNotificationManager == null) {
+            return null;
+        }
+        try {
+            ensureGroupsCreated();
+            String preferredGroupId;
+            if (silent) {
+                preferredGroupId = "other" + currentAccount;
+            } else if (chatType == TYPE_CHANNEL) {
+                preferredGroupId = "channels" + currentAccount;
+            } else if (chatType == TYPE_GROUP) {
+                preferredGroupId = "groups" + currentAccount;
+            } else {
+                preferredGroupId = "private" + currentAccount;
+            }
+            List<NotificationChannel> channels = systemNotificationManager.getNotificationChannels();
+            if (channels != null) {
+                for (int i = 0; i < channels.size(); i++) {
+                    NotificationChannel ch = channels.get(i);
+                    if (ch != null && ch.getImportance() != NotificationManager.IMPORTANCE_NONE && preferredGroupId.equals(ch.getGroup())) {
+                        return ch.getId();
+                    }
+                }
+                for (int i = 0; i < channels.size(); i++) {
+                    NotificationChannel ch = channels.get(i);
+                    if (ch != null && ch.getImportance() != NotificationManager.IMPORTANCE_NONE) {
+                        String g = ch.getGroup();
+                        if (g != null && (g.startsWith("channels") || g.startsWith("groups") || g.startsWith("other"))) {
+                            return ch.getId();
+                        }
+                    }
+                }
+            }
+            if (!silent) {
+                String fallbackName = chatType == TYPE_CHANNEL
+                        ? LocaleController.getString(R.string.NotificationsChannels)
+                        : LocaleController.getString(R.string.NotificationsGroups);
+                return validateChannelId(0, 0, fallbackName, null, 0, null, NotificationManager.IMPORTANCE_DEFAULT, true, false, false, chatType);
+            }
+        } catch (Throwable ignore) {
+        }
+        return OTHER_NOTIFICATIONS_CHANNEL;
     }
 
     @TargetApi(26)

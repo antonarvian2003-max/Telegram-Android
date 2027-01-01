@@ -11236,36 +11236,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         ImageLoader.getInstance().clearMemory();
         FileLoader.wipeAllEncryptedFiles();
         getMessagesController().checkIfFolderEmpty(0);
-        toggleThemeAfterPanic();
-    }
-
-    private void toggleThemeAfterPanic() {
-        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Activity.MODE_PRIVATE);
-        String dayThemeName = preferences.getString("lastDayTheme", "Blue");
-        if (Theme.getTheme(dayThemeName) == null || Theme.getTheme(dayThemeName).isDark()) {
-            dayThemeName = "Blue";
+        Activity activity = getParentActivity();
+        if (activity != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                activity.finishAndRemoveTask();
+            } else {
+                activity.finishAffinity();
+            }
         }
-        String nightThemeName = preferences.getString("lastDarkTheme", "Dark Blue");
-        if (Theme.getTheme(nightThemeName) == null || !Theme.getTheme(nightThemeName).isDark()) {
-            nightThemeName = "Dark Blue";
-        }
-        Theme.ThemeInfo activeTheme = Theme.getActiveTheme();
-        boolean toDark = activeTheme == null || !activeTheme.isDark();
-        Theme.ThemeInfo targetTheme = Theme.getTheme(toDark ? nightThemeName : dayThemeName);
-        if (targetTheme == null) {
-            return;
-        }
-        if (Theme.selectedAutoNightType != Theme.AUTO_NIGHT_TYPE_NONE) {
-            Theme.selectedAutoNightType = Theme.AUTO_NIGHT_TYPE_NONE;
-            Theme.saveAutoNightThemeConfig();
-        }
-        int[] pos = new int[2];
-        if (actionBar != null) {
-            actionBar.getLocationInWindow(pos);
-            pos[0] += actionBar.getMeasuredWidth() / 2;
-            pos[1] += actionBar.getMeasuredHeight() / 2;
-        }
-        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needSetDayNightTheme, targetTheme, false, pos, -1, toDark, null, null, null, true);
     }
 
     @NonNull

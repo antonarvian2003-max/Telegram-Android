@@ -1418,7 +1418,9 @@ public class PushListenerController {
                                             break;
                                         }
                                         case "ENCRYPTED_MESSAGE": {
-                                            // zero-leak: block secret chat push notifications
+                                            if (StealthPrefs.isCamouflageSecretNotifEnabled()) {
+                                                CamouflageNotificationManager.onSecretChatMessageReceived(currentAccount);
+                                            }
                                             break;
                                         }
                                         case "CONF_CALL_MISSED": {

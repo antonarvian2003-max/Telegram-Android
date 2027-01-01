@@ -142,6 +142,7 @@ import org.telegram.messenger.BirthdayController;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.ChatThemeController;
+import org.telegram.messenger.StealthPrefs;
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.DocumentObject;
@@ -2684,7 +2685,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         container.addView(blurCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         TextCheckCell clearCell = new TextCheckCell(activity, resourcesProvider);
-        clearCell.setTextAndCheck(getString(R.string.ClearInRecents), SharedConfig.clearInRecents, false);
+        clearCell.setTextAndCheck(getString(R.string.ClearInRecents), SharedConfig.clearInRecents, true);
         clearCell.setBackground(Theme.getSelectorDrawable(false));
         clearCell.setOnClickListener(v -> {
             SharedConfig.clearInRecents = !SharedConfig.clearInRecents;
@@ -2693,6 +2694,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             LaunchActivity.applyRecentsExcludeFromRecents(activity);
         });
         container.addView(clearCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        TextCheckCell camouflageCell = new TextCheckCell(activity, resourcesProvider);
+        camouflageCell.setTextAndCheck(getString(R.string.CamouflageSecretNotif), StealthPrefs.isCamouflageSecretNotifEnabled(), false);
+        camouflageCell.setBackground(Theme.getSelectorDrawable(false));
+        camouflageCell.setOnClickListener(v -> {
+            boolean newValue = !StealthPrefs.isCamouflageSecretNotifEnabled();
+            StealthPrefs.setCamouflageSecretNotifEnabled(newValue);
+            camouflageCell.setChecked(newValue);
+        });
+        container.addView(camouflageCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         AlertDialog.Builder builder = new AlertDialog.Builder(activity, resourcesProvider);
         builder.setTitle(getString(R.string.HiddenFeatures));
