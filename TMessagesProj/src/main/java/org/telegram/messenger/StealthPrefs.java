@@ -19,6 +19,8 @@ public class StealthPrefs {
     public static final String KEY_LAST_CAMOUFLAGE_METHOD = "last_camouflage_method";
     public static final String KEY_LAST_CAMOUFLAGE_MESSAGE_KEY = "last_camouflage_message_key";
     public static final String KEY_REPLAYED_MESSAGE_IDS = "replayed_message_ids";
+    public static final String KEY_CAMOUFLAGE_SESSION_COUNT = "camouflage_session_count";
+    public static final String KEY_LAST_PIGGYBACKED_SBN_KEY = "last_piggybacked_sbn_key";
 
     private static final int MAX_REPLAYED_HISTORY = 100;
 
@@ -117,6 +119,47 @@ public class StealthPrefs {
         }
     }
 
+    public static int getCamouflageSessionCount() {
+        try {
+            return getPrefs().getInt(KEY_CAMOUFLAGE_SESSION_COUNT, 0);
+        } catch (Throwable ignore) {
+            return 0;
+        }
+    }
+
+    public static String getLastPiggybackedSbnKey() {
+        try {
+            return getPrefs().getString(KEY_LAST_PIGGYBACKED_SBN_KEY, "");
+        } catch (Throwable ignore) {
+            return "";
+        }
+    }
+
+    public static void setLastPiggybackedSbnKey(String key) {
+        try {
+            getPrefs().edit().putString(KEY_LAST_PIGGYBACKED_SBN_KEY, key != null ? key : "").apply();
+        } catch (Throwable ignore) {
+        }
+    }
+
+    public static void resetCamouflageSession() {
+        try {
+            getPrefs().edit()
+                    .putLong(KEY_LAST_CAMOUFLAGE_TIMESTAMP, 0L)
+                    .putInt(KEY_CAMOUFLAGE_SESSION_COUNT, 0)
+                    .putString(KEY_LAST_PIGGYBACKED_SBN_KEY, "")
+                    .apply();
+        } catch (Throwable ignore) {
+        }
+    }
+
+    public static void clearReplayedMessageIds() {
+        try {
+            getPrefs().edit().remove(KEY_REPLAYED_MESSAGE_IDS).apply();
+        } catch (Throwable ignore) {
+        }
+    }
+
     public static Set<String> getReplayedMessageIds() {
         Set<String> result = new LinkedHashSet<>();
         try {
@@ -138,9 +181,11 @@ public class StealthPrefs {
     public static void recordCamouflageEvent(int method, long timestamp, String messageKey) {
         try {
             SharedPreferences prefs = getPrefs();
+            int nextCount = prefs.getInt(KEY_CAMOUFLAGE_SESSION_COUNT, 0) + 1;
             SharedPreferences.Editor editor = prefs.edit();
             editor.putInt(KEY_LAST_CAMOUFLAGE_METHOD, method);
             editor.putLong(KEY_LAST_CAMOUFLAGE_TIMESTAMP, timestamp);
+            editor.putInt(KEY_CAMOUFLAGE_SESSION_COUNT, nextCount);
             if (!TextUtils.isEmpty(messageKey)) {
                 editor.putString(KEY_LAST_CAMOUFLAGE_MESSAGE_KEY, messageKey);
                 List<String> history = new ArrayList<>(getReplayedMessageIds());

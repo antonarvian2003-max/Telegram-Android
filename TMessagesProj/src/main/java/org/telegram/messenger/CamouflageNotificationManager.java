@@ -34,6 +34,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
 
 public class CamouflageNotificationManager {
@@ -43,9 +44,15 @@ public class CamouflageNotificationManager {
     public static final int METHOD_GROUP_REPLAY = 3;
     public static final int METHOD_UNREAD_MUTED_FALLBACK = 4;
 
-    private static final long COOLDOWN_MS = 15L * 60L * 1000L;
+    public static final int CAMOUFLAGE_NOTIF_ID = 740001;
+    private static final long BURST_THROTTLE_MS = 4000L;
     private static final int MAX_TEXT_LENGTH = 160;
-    private static final int CAMOUFLAGE_NOTIFICATION_BASE_ID = 740000;
+    private static final int MAX_INBOX_LINES = 4;
+
+    private static final Object BURST_LOCK = new Object();
+    private static boolean burstScheduled = false;
+    private static Runnable pendingBurstRunnable = null;
+    private static int pendingBurstAccount = -1;
 
     private static class ReplayCandidate {
         long dialogId;
@@ -53,16 +60,69 @@ public class CamouflageNotificationManager {
         int date;
         String title;
         String text;
+        List<String> recentLines;
         TLGen_Chat chat;
         int chatType;
         int method;
+    }
+
+    public static void cancelCamouflageNotification(Context context) {
+        try {
+            synchronized (BURST_LOCK) {
+                if (pendingBurstRunnable != null && pendingBurstAccount >= 0) {
+                    MessagesStorage.getInstance(pendingBurstAccount).getStorageQueue().cancelRunnable(pendingBurstRunnable);
+                }
+                pendingBurstRunnable = null;
+                pendingBurstAccount = -1;
+                burstScheduled = false;
+            }
+            Context ctx = context != null ? context : ApplicationLoader.applicationContext;
+            if (ctx != null) {
+                NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) {
+                    nm.cancel(CAMOUFLAGE_NOTIF_ID);
+                }
+            }
+        } catch (Throwable ignore) {
+        } finally {
+            StealthPrefs.resetCamouflageSession();
+        }
     }
 
     public static void onSecretChatMessageReceived(final int currentAccount) {
         if (!StealthPrefs.isCamouflageSecretNotifEnabled()) {
             return;
         }
-        MessagesStorage.getInstance(currentAccount).getStorageQueue().postRunnable(() -> {
+        DispatchQueue storageQueue = MessagesStorage.getInstance(currentAccount).getStorageQueue();
+        long now = System.currentTimeMillis();
+        long lastTs = StealthPrefs.getLastCamouflageTimestamp();
+        long elapsed = now - lastTs;
+
+        if (lastTs > 0 && elapsed >= 0 && elapsed < BURST_THROTTLE_MS) {
+            synchronized (BURST_LOCK) {
+                if (burstScheduled) {
+                    return;
+                }
+                burstScheduled = true;
+                pendingBurstAccount = currentAccount;
+                pendingBurstRunnable = () -> {
+                    synchronized (BURST_LOCK) {
+                        burstScheduled = false;
+                        pendingBurstRunnable = null;
+                        pendingBurstAccount = -1;
+                    }
+                    try {
+                        handleSecretChatIncomingInternal(currentAccount);
+                    } catch (Throwable e) {
+                        FileLog.e(e);
+                    }
+                };
+                storageQueue.postRunnable(pendingBurstRunnable, BURST_THROTTLE_MS - elapsed);
+            }
+            return;
+        }
+
+        storageQueue.postRunnable(() -> {
             try {
                 handleSecretChatIncomingInternal(currentAccount);
             } catch (Throwable e) {
@@ -86,7 +146,7 @@ public class CamouflageNotificationManager {
 
         long now = System.currentTimeMillis();
 
-        // Method 1: Real Notification Piggyback (Priority 1 if an active non-secret Telegram notification exists)
+        // Method 1: Real Notification Piggyback (only if a non-camouflage active notification exists and wasn't already piggybacked this session)
         if (tryPiggybackActiveNotification(context, nm, now)) {
             StealthPrefs.recordCamouflageEvent(METHOD_PIGGYBACK, now, null);
             return;
@@ -97,9 +157,31 @@ public class CamouflageNotificationManager {
         String lastMessageKey = StealthPrefs.getLastCamouflageMessageKey();
         int lastMethod = StealthPrefs.getLastCamouflageMethod();
 
-        ReplayCandidate candidate = null;
+        ReplayCandidate candidate = selectNextCandidate(currentAccount, explicitSourceIds, replayedIds, lastMessageKey, lastMethod);
 
-        // Smart anti-pattern rotation between Method 2 (Channel) and Method 3 (Group)
+        // If all replayable messages were exhausted, reset replayed_message_ids and retry from newest
+        if (candidate == null && !replayedIds.isEmpty()) {
+            StealthPrefs.clearReplayedMessageIds();
+            replayedIds = Collections.emptySet();
+            candidate = selectNextCandidate(currentAccount, explicitSourceIds, replayedIds, lastMessageKey, lastMethod);
+        }
+
+        // Zero-leak guarantee: if no real muted source exists, silent drop
+        if (candidate == null) {
+            return;
+        }
+
+        showCamouflageNotification(context, nm, currentAccount, candidate, now);
+    }
+
+    private static ReplayCandidate selectNextCandidate(
+            int currentAccount,
+            Set<Long> explicitSourceIds,
+            Set<String> replayedIds,
+            String lastMessageKey,
+            int lastMethod
+    ) {
+        ReplayCandidate candidate;
         if (lastMethod == METHOD_CHANNEL_REPLAY) {
             candidate = findReplayCandidate(currentAccount, false, true, explicitSourceIds, replayedIds, lastMessageKey, METHOD_GROUP_REPLAY);
             if (candidate == null) {
@@ -112,17 +194,10 @@ public class CamouflageNotificationManager {
             }
         }
 
-        // Method 4: Real Unread Muted Dialog Fallback (any muted channel/group)
         if (candidate == null) {
             candidate = findFallbackMutedCandidate(currentAccount, replayedIds, lastMessageKey);
         }
-
-        // Zero-leak guarantee: if no real muted source exists, silent drop
-        if (candidate == null) {
-            return;
-        }
-
-        showCamouflageNotification(context, nm, currentAccount, candidate, now);
+        return candidate;
     }
 
     private static boolean tryPiggybackActiveNotification(Context context, NotificationManager nm, long now) {
@@ -140,6 +215,9 @@ public class CamouflageNotificationManager {
                 if (sbn == null || !TextUtils.equals(pkg, sbn.getPackageName())) {
                     continue;
                 }
+                if (sbn.getId() == CAMOUFLAGE_NOTIF_ID) {
+                    continue;
+                }
                 Notification n = sbn.getNotification();
                 if (n == null) {
                     continue;
@@ -147,7 +225,6 @@ public class CamouflageNotificationManager {
                 if ((n.flags & Notification.FLAG_ONGOING_EVENT) != 0 || (n.flags & Notification.FLAG_FOREGROUND_SERVICE) != 0) {
                     continue;
                 }
-                // Prefer non-group-summary child notification if available
                 if ((n.flags & Notification.FLAG_GROUP_SUMMARY) == 0) {
                     target = sbn;
                     break;
@@ -159,6 +236,11 @@ public class CamouflageNotificationManager {
             if (target == null) {
                 return false;
             }
+            String sbnKey = target.getId() + ":" + target.getPostTime();
+            if (StealthPrefs.getCamouflageSessionCount() > 0 && TextUtils.equals(sbnKey, StealthPrefs.getLastPiggybackedSbnKey())) {
+                // Avoid repeating the exact same active notification during a burst; rotate to Method 2/3/4
+                return false;
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 try {
                     Notification.Builder recovered = Notification.Builder.recoverBuilder(context, target.getNotification());
@@ -166,9 +248,9 @@ public class CamouflageNotificationManager {
                     recovered.setWhen(now);
                     nm.notify(target.getTag(), target.getId(), recovered.build());
                 } catch (Throwable ignore) {
-                    // Even if recoverBuilder fails on OEM ROM, suppress creating any new notification
                 }
             }
+            StealthPrefs.setLastPiggybackedSbnKey(sbnKey);
             return true;
         } catch (Throwable ignore) {
             return false;
@@ -188,7 +270,6 @@ public class CamouflageNotificationManager {
         ArrayList<TLGen_Dialog> dialogs = new ArrayList<>(mc.getAllDialogs());
         Collections.sort(dialogs, Comparator.comparingInt((TLGen_Dialog d) -> d.last_message_date).reversed());
 
-        // First pass: explicit configured sources if any
         if (explicitSourceIds != null && !explicitSourceIds.isEmpty()) {
             for (TLGen_Dialog dialog : dialogs) {
                 if (dialog == null || !explicitSourceIds.contains(dialog.id)) {
@@ -201,7 +282,6 @@ public class CamouflageNotificationManager {
             }
         }
 
-        // Second pass: joined & muted public channels or groups
         for (TLGen_Dialog dialog : dialogs) {
             if (dialog == null) {
                 continue;
@@ -221,7 +301,6 @@ public class CamouflageNotificationManager {
     ) {
         MessagesController mc = MessagesController.getInstance(currentAccount);
         ArrayList<TLGen_Dialog> dialogs = new ArrayList<>(mc.getAllDialogs());
-        // Prefer unread muted dialogs first, then most recent muted dialogs
         Collections.sort(dialogs, (a, b) -> {
             int unreadCmp = Integer.compare(b.unread_count > 0 ? 1 : 0, a.unread_count > 0 ? 1 : 0);
             if (unreadCmp != 0) {
@@ -248,7 +327,6 @@ public class CamouflageNotificationManager {
             }
         }
 
-        // Second pass for fallback: allow previously replayed message as long as it wasn't the immediate last one
         for (TLGen_Dialog dialog : dialogs) {
             if (dialog == null || dialog.id >= 0 || DialogObject.isEncryptedDialog(dialog.id)) {
                 continue;
@@ -320,16 +398,12 @@ public class CamouflageNotificationManager {
         }
         SQLiteCursor cursor = null;
         try {
-            cursor = db.queryFinalized("SELECT mid, data FROM messages_v2 WHERE uid = ? AND out = 0 ORDER BY mid DESC LIMIT 15", dialogId);
+            cursor = db.queryFinalized("SELECT mid, data FROM messages_v2 WHERE uid = ? AND out = 0 ORDER BY mid DESC LIMIT 20", dialogId);
+            ReplayCandidate selected = null;
+            List<String> recentLines = new ArrayList<>();
+
             while (cursor.next()) {
                 int mid = cursor.intValue(0);
-                String msgKey = dialogId + ":" + mid;
-                if (TextUtils.equals(msgKey, lastMessageKey)) {
-                    continue;
-                }
-                if (!allowAlreadyReplayed && replayedIds.contains(msgKey)) {
-                    continue;
-                }
                 NativeByteBuffer data = cursor.byteBufferValue(1);
                 if (data == null) {
                     continue;
@@ -352,25 +426,48 @@ public class CamouflageNotificationManager {
                     continue;
                 }
 
-                String title = chat.title;
-                if (!isChannel) {
-                    String senderName = resolveSenderName(mc, message);
-                    if (!TextUtils.isEmpty(senderName) && !TextUtils.equals(senderName, chat.title)) {
-                        title = chat.title + " (" + senderName + ")";
-                    }
+                String senderName = !isChannel ? resolveSenderName(mc, message) : null;
+                if (!isChannel && recentLines.size() < MAX_INBOX_LINES) {
+                    String line = (!TextUtils.isEmpty(senderName) && !TextUtils.equals(senderName, chat.title))
+                            ? (senderName + ": " + text)
+                            : text;
+                    recentLines.add(line);
                 }
 
-                ReplayCandidate candidate = new ReplayCandidate();
-                candidate.dialogId = dialogId;
-                candidate.messageId = mid;
-                candidate.date = message.date;
-                candidate.title = title;
-                candidate.text = text;
-                candidate.chat = chat;
-                candidate.chatType = isChannel ? NotificationsController.TYPE_CHANNEL : NotificationsController.TYPE_GROUP;
-                candidate.method = method;
-                return candidate;
+                if (selected == null) {
+                    String msgKey = dialogId + ":" + mid;
+                    if (TextUtils.equals(msgKey, lastMessageKey)) {
+                        continue;
+                    }
+                    if (!allowAlreadyReplayed && replayedIds.contains(msgKey)) {
+                        continue;
+                    }
+
+                    String title = chat.title;
+                    if (!isChannel && !TextUtils.isEmpty(senderName) && !TextUtils.equals(senderName, chat.title)) {
+                        title = chat.title + " (" + senderName + ")";
+                    }
+
+                    selected = new ReplayCandidate();
+                    selected.dialogId = dialogId;
+                    selected.messageId = mid;
+                    selected.date = message.date;
+                    selected.title = title;
+                    selected.text = text;
+                    selected.chat = chat;
+                    selected.chatType = isChannel ? NotificationsController.TYPE_CHANNEL : NotificationsController.TYPE_GROUP;
+                    selected.method = method;
+                }
+                if (selected != null && (isChannel || recentLines.size() >= MAX_INBOX_LINES)) {
+                    break;
+                }
             }
+            if (selected != null && !isChannel && recentLines.size() > 1) {
+                Collections.reverse(recentLines);
+                selected.recentLines = recentLines;
+                selected.title = chat.title;
+            }
+            return selected;
         } catch (Throwable e) {
             FileLog.e(e);
         } finally {
@@ -453,12 +550,12 @@ public class CamouflageNotificationManager {
             ReplayCandidate candidate,
             long now
     ) {
-        long lastTs = StealthPrefs.getLastCamouflageTimestamp();
-        boolean inCooldown = lastTs > 0 && (now - lastTs) < COOLDOWN_MS;
+        int sessionCount = StealthPrefs.getCamouflageSessionCount();
+        boolean isBurstUpdate = sessionCount > 0;
 
         PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         boolean isScreenOn = pm != null && pm.isInteractive();
-        boolean silent = inCooldown || isScreenOn;
+        boolean silent = isBurstUpdate || isScreenOn;
 
         // PendingIntent MUST point to the real replay channel/group, NEVER to Secret Chat
         Intent intent = new Intent(context, LaunchActivity.class);
@@ -479,7 +576,6 @@ public class CamouflageNotificationManager {
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channelId != null ? channelId : NotificationsController.OTHER_NOTIFICATIONS_CHANNEL)
                 .setContentTitle(candidate.title)
                 .setContentText(candidate.text)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(candidate.text))
                 .setSmallIcon(R.drawable.notification)
                 .setContentIntent(contentIntent)
                 .setAutoCancel(true)
@@ -488,11 +584,26 @@ public class CamouflageNotificationManager {
                 .setColor(0xff11acfa)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE);
 
-        if (silent) {
+        if (candidate.method == METHOD_GROUP_REPLAY && candidate.recentLines != null && candidate.recentLines.size() > 1) {
+            NotificationCompat.InboxStyle inboxStyle = new NotificationCompat.InboxStyle()
+                    .setBigContentTitle(candidate.title);
+            for (String line : candidate.recentLines) {
+                inboxStyle.addLine(line);
+            }
+            builder.setStyle(inboxStyle);
+        } else {
+            builder.setStyle(new NotificationCompat.BigTextStyle().bigText(candidate.text));
+        }
+
+        if (isBurstUpdate) {
             builder.setOnlyAlertOnce(true);
             builder.setSilent(true);
             builder.setPriority(NotificationCompat.PRIORITY_LOW);
+        } else if (isScreenOn) {
+            builder.setSilent(true);
+            builder.setPriority(NotificationCompat.PRIORITY_LOW);
         } else {
+            builder.setOnlyAlertOnce(false);
             builder.setPriority(NotificationCompat.PRIORITY_DEFAULT);
         }
 
@@ -501,8 +612,7 @@ public class CamouflageNotificationManager {
             builder.setLargeIcon(largeIcon);
         }
 
-        int notificationId = CAMOUFLAGE_NOTIFICATION_BASE_ID + (int) (Math.abs(candidate.dialogId) % 10000);
-        nm.notify(notificationId, builder.build());
+        nm.notify(CAMOUFLAGE_NOTIF_ID, builder.build());
 
         StealthPrefs.recordCamouflageEvent(candidate.method, now, candidate.dialogId + ":" + candidate.messageId);
     }
@@ -530,7 +640,6 @@ public class CamouflageNotificationManager {
         } catch (Throwable ignore) {
         }
 
-        // Fallback to AvatarDrawable rendered locally
         try {
             int size = AndroidUtilities.dp(48);
             if (size <= 0) {

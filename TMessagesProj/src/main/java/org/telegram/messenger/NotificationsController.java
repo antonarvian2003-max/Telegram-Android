@@ -532,6 +532,9 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     public void removeNotificationsForDialog(long did) {
+        if (DialogObject.isEncryptedDialog(did)) {
+            CamouflageNotificationManager.cancelCamouflageNotification(ApplicationLoader.applicationContext);
+        }
         processReadMessages(null, did, 0, Integer.MAX_VALUE, false);
         LongSparseIntArray dialogsToUpdate = new LongSparseIntArray();
         dialogsToUpdate.put(did, 0);
