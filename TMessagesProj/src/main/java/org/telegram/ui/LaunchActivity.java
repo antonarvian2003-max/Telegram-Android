@@ -390,6 +390,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private FlagSecureReason flagSecureReason;
     private RecentsPrivacyBlurController recentsBlurController;
     private boolean isPickingMediaForSecretChat;
+    private boolean isWaitingExternalActivityResult;
     private BroadcastReceiver screenOffReceiver;
     private BroadcastReceiver debugThemeReceiver;
     private boolean debugInstantThemeSwitch;
@@ -6959,6 +6960,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
+        isWaitingExternalActivityResult = true;
         if (isSecretChatActive() && isMediaPickerIntent(intent, requestCode)) {
             isPickingMediaForSecretChat = true;
         }
@@ -6967,6 +6969,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        isWaitingExternalActivityResult = false;
         isPickingMediaForSecretChat = false;
         if (SharedConfig.passcodeHash.length() != 0 && SharedConfig.lastPauseTime != 0) {
             SharedConfig.lastPauseTime = 0;
@@ -7334,6 +7337,20 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (RtmpStreamActivity.instance != null) {
             RtmpStreamActivity.instance.onPause();
         }
+        if (SharedConfig.clearInRecents
+                && !isChangingConfigurations()
+                && !isFinishing()
+                && !isPickingMediaForSecretChat
+                && !isWaitingExternalActivityResult
+                && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode())) {
+            applyRecentsExcludeFromRecents(this);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                try {
+                    finishAndRemoveTask();
+                } catch (Throwable ignore) {
+                }
+            }
+        }
     }
 
     @Override
@@ -7581,6 +7598,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         super.onResume();
         applyRecentsExcludeFromRecents(this);
         isPickingMediaForSecretChat = false;
+        isWaitingExternalActivityResult = false;
         if (recentsBlurController != null && hasWindowFocus()) {
             recentsBlurController.deactivate(visibleDialogs, true);
         }
