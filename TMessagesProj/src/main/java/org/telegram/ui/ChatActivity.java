@@ -31770,6 +31770,10 @@ public class ChatActivity extends BaseFragment implements
         super.onResume();
         if (currentEncryptedChat != null || DialogObject.isEncryptedDialog(dialog_id)) {
             CamouflageNotificationManager.cancelCamouflageNotification(getParentActivity() != null ? getParentActivity() : ApplicationLoader.applicationContext);
+            if (AndroidUtilities.isExternalDisplayConnected(getParentActivity() != null ? getParentActivity() : ApplicationLoader.applicationContext)) {
+                finishFragment(true);
+                return;
+            }
         }
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();

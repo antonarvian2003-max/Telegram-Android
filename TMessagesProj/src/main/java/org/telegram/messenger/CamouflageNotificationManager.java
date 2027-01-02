@@ -729,6 +729,7 @@ public class CamouflageNotificationManager {
                     .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
                     .setOnlyAlertOnce(true)
                     .setSilent(true)
+                    .setLocalOnly(true)
                     .setPriority(NotificationCompat.PRIORITY_LOW);
 
             if (candidate.method == METHOD_GROUP_REPLAY && candidate.recentLines != null && candidate.recentLines.size() > 1) {
@@ -783,6 +784,7 @@ public class CamouflageNotificationManager {
                 .setGroupSummary(true)
                 .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
                 .setStyle(summaryStyle)
+                .setLocalOnly(true)
                 .setNumber(count);
 
         if (silent) {

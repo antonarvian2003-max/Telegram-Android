@@ -392,6 +392,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private boolean isPickingMediaForSecretChat;
     private boolean isWaitingExternalActivityResult;
     private BroadcastReceiver screenOffReceiver;
+    private android.hardware.display.DisplayManager.DisplayListener externalDisplayListener;
     private BroadcastReceiver debugThemeReceiver;
     private boolean debugInstantThemeSwitch;
     private WindowAnimatedInsetsProvider rootAnimatedInsetsListener;
@@ -442,6 +443,33 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             }
         };
         registerReceiver(screenOffReceiver, new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+            try {
+                android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
+                if (dm != null) {
+                    externalDisplayListener = new android.hardware.display.DisplayManager.DisplayListener() {
+                        @Override
+                        public void onDisplayAdded(int displayId) {
+                            if (AndroidUtilities.isExternalDisplayConnected(LaunchActivity.this)) {
+                                closeSecretChatImmediately();
+                            }
+                        }
+
+                        @Override
+                        public void onDisplayRemoved(int displayId) {
+                        }
+
+                        @Override
+                        public void onDisplayChanged(int displayId) {
+                            if (AndroidUtilities.isExternalDisplayConnected(LaunchActivity.this)) {
+                                closeSecretChatImmediately();
+                            }
+                        }
+                    };
+                    dm.registerDisplayListener(externalDisplayListener, new android.os.Handler(android.os.Looper.getMainLooper()));
+                }
+            } catch (Throwable ignore) {}
+        }
         applyRecentsExcludeFromRecents(this);
         if (!UserConfig.getInstance(currentAccount).isClientActivated()) {
             Intent intent = getIntent();
@@ -7528,6 +7556,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             } catch (Throwable ignore) {}
             screenOffReceiver = null;
         }
+        if (externalDisplayListener != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+            try {
+                android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
+                if (dm != null) {
+                    dm.unregisterDisplayListener(externalDisplayListener);
+                }
+            } catch (Throwable ignore) {}
+            externalDisplayListener = null;
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && frameMetricsOverlayView != null) {
             frameMetricsOverlayView.detach();
@@ -7597,6 +7634,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     protected void onResume() {
         super.onResume();
         applyRecentsExcludeFromRecents(this);
+        if (AndroidUtilities.isExternalDisplayConnected(this)) {
+            closeSecretChatImmediately();
+        }
         isPickingMediaForSecretChat = false;
         isWaitingExternalActivityResult = false;
         if (recentsBlurController != null && hasWindowFocus()) {

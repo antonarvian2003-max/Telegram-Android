@@ -7162,4 +7162,36 @@ public class AndroidUtilities {
         }
         return null;
     }
+
+    public static boolean isExternalDisplayConnected(Context context) {
+        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.JELLY_BEAN_MR1) {
+            return false;
+        }
+        try {
+            android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
+            if (dm == null) {
+                return false;
+            }
+            android.view.Display[] displays = dm.getDisplays();
+            if (displays == null) {
+                return false;
+            }
+            for (android.view.Display display : displays) {
+                if (display == null || display.getDisplayId() == android.view.Display.DEFAULT_DISPLAY) {
+                    continue;
+                }
+                if (display.getState() == android.view.Display.STATE_OFF) {
+                    continue;
+                }
+                int flags = display.getFlags();
+                boolean isPresentation = (flags & android.view.Display.FLAG_PRESENTATION) != 0;
+                boolean isPrivate = (flags & android.view.Display.FLAG_PRIVATE) != 0;
+                if (isPresentation || !isPrivate) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return false;
+    }
 }
