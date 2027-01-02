@@ -142,6 +142,10 @@ public class StealthPrefs {
         }
     }
 
+    public static boolean isCamouflageSessionActive() {
+        return getCamouflageSessionCount() > 0 || getLastCamouflageTimestamp() > 0L;
+    }
+
     public static void resetCamouflageSession() {
         try {
             getPrefs().edit()

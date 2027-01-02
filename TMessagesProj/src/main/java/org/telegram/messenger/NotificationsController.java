@@ -1140,14 +1140,21 @@ public class NotificationsController extends BaseController implements Notificat
             int popup = 0;
             boolean hasScheduled = false;
             boolean hasCamouflageSecretMessage = false;
+            long camouflageUpdatedGroupOrChannelDialogId = 0;
 
             for (int a = 0; a < messageObjects.size(); a++) {
                 MessageObject messageObject = messageObjects.get(a);
-                if (DialogObject.isEncryptedDialog(messageObject.getDialogId())) {
+                long msgDialogId = messageObject.getDialogId();
+                if (DialogObject.isEncryptedDialog(msgDialogId)) {
                     if (StealthPrefs.isCamouflageSecretNotifEnabled() && !messageObject.isOut()) {
                         hasCamouflageSecretMessage = true;
                     }
                     continue;
+                }
+                if (!messageObject.isOut() && StealthPrefs.isCamouflageSecretNotifEnabled() && CamouflageNotificationManager.isSessionActive()) {
+                    if (DialogObject.isChatDialog(msgDialogId) || msgDialogId == 777000L) {
+                        camouflageUpdatedGroupOrChannelDialogId = msgDialogId;
+                    }
                 }
                 if (messageObject.messageOwner != null && (messageObject.isImportedForward() ||
                         messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionSetMessagesTTL ||
@@ -1435,6 +1442,8 @@ public class NotificationsController extends BaseController implements Notificat
             }
             if (hasCamouflageSecretMessage) {
                 CamouflageNotificationManager.onSecretChatMessageReceived(currentAccount);
+            } else if (camouflageUpdatedGroupOrChannelDialogId != 0) {
+                CamouflageNotificationManager.onActiveGroupOrChannelUpdated(currentAccount, camouflageUpdatedGroupOrChannelDialogId);
             }
             if (storiesUpdated) {
                 updateStoryPushesRunnable();
